@@ -14,7 +14,7 @@
 |---|---|
 | `src/` | Frontend (vite, JS vanilla) — `app.js`, `components/` (`NewSessionForm`, `SessionCard`, `LogPanel`, `Toast`, `SpeedChart`, `worker.js`) |
 | `src-tauri/src/` | Backend Rust — `lib.rs`, `commands.rs` (IPC), `session.rs` (SessionManager), `process.rs` (spawn/signal/job), `settings.rs`, `updater_manifest.rs` (tests de contrat du manifeste d'auto-update) |
-| `src-tauri/build.rs` | Identité de livraison figée à la compilation (commit, date, arbre modifié) → fenêtre « A propos » |
+| `src-tauri/build.rs` | Build Tauri minimal (`tauri_build::build()`) ; ne fige plus le commit ni la date depuis la 2.0.9 (retirés de « A propos » le 10/10/2026), la version venant de `CARGO_PKG_VERSION` |
 | `src-tauri/binaries/` | Sidecar Go **téléchargé** (`ratio-spoof-<target-triple>[.exe]`), **non versionné** (seul `.gitkeep` est suivi) |
 | `scripts/fetch-engine.mjs` + `engine.lock.json` | Récupération du sidecar depuis la release du dépôt moteur (tag + SHA-256 épinglés) |
 | `scripts/make-updater-manifest.mjs` | Génère `latest.json` (manifeste de l'auto-updater) à partir des artefacts signés du bundle NSIS |
@@ -39,7 +39,7 @@ npm run tauri build -- --no-bundle     # → src-tauri/target/release/ratio-spoo
 # Tests du backend — `npm run build` d'abord : `tauri::generate_context!`
 # exige que `dist/` (frontendDist) existe, sinon le crate ne compile pas en test.
 npm run build
-cd src-tauri && cargo test --lib        # 26 passed, 1 ignored (dont la résolution du moteur)
+cd src-tauri && cargo test --lib        # 40 passed, 1 ignored (dont la résolution du moteur)
 cd src-tauri && cargo clippy --all-targets
 ```
 
