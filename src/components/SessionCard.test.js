@@ -1,6 +1,5 @@
-// Carte de session : la vitesse affichee est la consigne du moteur. Elle ne
-// porte plus de pastille de variation — une consigne ne varie pas — mais elle
-// alimente toujours l'historique du graphe.
+// Carte de session : la vitesse affichee est la consigne du moteur, affichee
+// telle que le backend la rapporte.
 
 import { describe, expect, it } from "vitest";
 import { SessionCard } from "./SessionCard.js";
@@ -19,11 +18,11 @@ function sessionFixture(overrides = {}) {
   };
 }
 
-/** Carte telle que l'app la cree : graphe paresseux, jamais encore visible. */
+/** Carte telle que l'app la cree. */
 function makeCard(session) {
   const layer = document.createElement("div");
   document.body.appendChild(layer);
-  const card = new SessionCard(session, { lazyChart: true });
+  const card = new SessionCard(session, {});
   layer.appendChild(card.element);
   return card;
 }
@@ -34,22 +33,10 @@ describe("SessionCard : vitesse UL", () => {
     expect(card.element.querySelector('[data-stat="speed"]').textContent).toContain("800");
   });
 
-  it("met la vitesse a jour sans pastille de variation", () => {
+  it("met la vitesse a jour", () => {
     const card = makeCard(sessionFixture({ current_upload_speed: 800 }));
     card.update(sessionFixture({ current_upload_speed: 900 }));
 
     expect(card.element.querySelector('[data-stat="speed"]').textContent).toContain("900");
-    expect(card.element.querySelector('[data-stat="speed-delta"]')).toBeNull();
-  });
-
-  it("historise les changements de vitesse pour le graphe, meme invisible", () => {
-    const card = makeCard(sessionFixture({ current_upload_speed: 100 }));
-    expect(card._isVisible).toBe(false);
-    expect(card.chart).toBeNull();
-
-    card.update(sessionFixture({ current_upload_speed: 100 }));
-    card.update(sessionFixture({ current_upload_speed: 200 }));
-
-    expect(card.speedHistory).toEqual([100, 200]);
   });
 });

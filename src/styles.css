@@ -813,24 +813,6 @@ html, body {
 
 
 /* ===== Session Chart ===== */
-.session-chart-wrap {
-  margin: 8px 0 10px;
-  height: 50px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--bg-primary);
-}
-
-.session-chart {
-  width: 100%;
-  height: 100%;
-}
-
-.speed-chart {
-  display: block;
-  width: 100%;
-}
-
 /* ===== Session Search ===== */
 .session-search {
   margin-bottom: 12px;
@@ -1201,38 +1183,14 @@ html, body {
 
 
 /* ===== Global Chart ===== */
-.global-chart-wrap {
-  padding: 0 20px 14px;
-  flex-shrink: 0;
-}
-
-.global-chart-label {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
-}
-
-.global-chart {
-  height: 60px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
 /* ===== Mini Mode ===== */
 .mini-mode .app-header .app-logo,
 .mini-mode .app-header .app-version,
 .mini-mode .stats-bar,
-.mini-mode .global-chart-wrap,
 .mini-mode .panel-left,
 .mini-mode .resizer,
 .mini-mode .log-panel-wrapper,
 .mini-mode .session-search,
-.mini-mode .session-chart-wrap,
 .mini-mode .session-meta,
 .mini-mode .session-progress {
   display: none !important;

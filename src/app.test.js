@@ -207,7 +207,7 @@ describe("echappement XSS", () => {
       progress_percent: 10,
       elapsed_seconds: 5,
     };
-    const card = new SessionCard(evil, { icons: {}, lazyChart: true });
+    const card = new SessionCard(evil, { icons: {} });
     // Les entités échappées (`&lt;svg`) restent lisibles en chaîne : on
     // vérifie donc l'absence de vrais nœuds injectés, pas de sous-chaînes.
     expect(card.element.querySelector("svg"), "aucun svg injecté").toBeNull();
@@ -217,9 +217,8 @@ describe("echappement XSS", () => {
   });
 });
 
-// La barre de statistiques n'affichait qu'un cumul d'octets : la vitesse UL
-// agregee y est ajoutee. C'est une consigne, donc sans pastille de variation :
-// on verifie la somme des sessions en cours et sa mise en forme.
+// La vitesse UL agregee est ajoutee a la barre de statistiques : on verifie la
+// somme des consignes des sessions en cours et sa mise en forme.
 describe("barre de statistiques : vitesse UL agregee", () => {
   function session(id, speed) {
     return {
@@ -279,17 +278,6 @@ describe("barre de statistiques : vitesse UL agregee", () => {
     statsFor({ ...session("a", 800), status: "stopped" });
     expect(speedValue()).toBe("—");
     expect(speedUnit()).toBeUndefined();
-  });
-
-  it("le graphe global suit la meme regle que la carte", () => {
-    // Les deux lisent la meme somme : le graphe ne doit pas tracer une vitesse
-    // que la carte a cessee d'afficher.
-    const app = statsFor(session("a", 600), { ...session("b", 900), status: "stopped" });
-    const push = vi.fn();
-    app.globalChart = { push };
-    app.updateGlobalChart();
-
-    expect(push).toHaveBeenCalledWith(600);
   });
 
   it("passe en MB/s au-dela de 1000 KB/s", () => {

@@ -5,7 +5,6 @@ import { NewSessionForm } from './components/NewSessionForm.js';
 import { SessionCard, formatSpeedParts } from './components/SessionCard.js';
 import { LogPanel } from './components/LogPanel.js';
 import { Toast } from './components/Toast.js';
-import { SpeedChart } from './components/SpeedChart.js';
 // Menu « Client par defaut » : memes codes que le formulaire, source unique.
 import { clientOptionsHtml, resolveClientId } from './clients.js';
 
@@ -73,7 +72,6 @@ export class App {
     this.sessionConfigs = new Map();
     this.ratioAlerts = new Set();
     this.miniMode = false;
-    this.globalChart = null;
 
     this.sessionCards = new Map();
     this.logPanel = null;
@@ -82,7 +80,6 @@ export class App {
     this._lastBackendUpdate = null;
     this._isBackground = false;
     this._backgroundInterval = 30000;
-    this._intersectionObserver = null;
     // Dernier resultat de verification de mise a jour, affiche dans la
     // fenetre « A propos ». La verification de demarrage (silencieuse) le
     // renseigne aussi : ouvrir « A propos » montre donc l'etat reel, pas un
@@ -115,7 +112,6 @@ export class App {
     this.setupDragDrop();
     this.setupKeyboardShortcuts();
     this.setupVisibilityPolling();
-    this.setupLazyCharts();
     this.startPolling();
     this.setupGlobalEvents();
     this.requestNotificationPermission();
@@ -272,30 +268,8 @@ export class App {
     this.startPolling();
   }
 
-  setupLazyCharts() {
-    if (!('IntersectionObserver' in window)) return;
-    try {
-      this._intersectionObserver = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        const card = entry.target.closest('.session-card');
-        if (!card) return;
-        const id = card.dataset.sessionId;
-        const sessionCard = this.sessionCards.get(id);
-        if (!sessionCard) return;
-        if (entry.isIntersecting) {
-          if (!sessionCard.chart) sessionCard.initChart(sessionCard.session);
-          sessionCard._isVisible = true;
-        } else {
-          sessionCard._isVisible = false;
-        }
-      });
-    }, { root: document.getElementById('sessions-container'), rootMargin: '100px' });
-    } catch (e) { console.warn('Lazy charts indisponibles :', e); }
-  }
-
   destroy() {
     if (this.pollingInterval) { clearInterval(this.pollingInterval); this.pollingInterval = null; }
-    try { this._intersectionObserver?.disconnect(); } catch (e) {}
     window.removeEventListener('beforeunload', this._persistBound);
   }
 
@@ -340,10 +314,6 @@ export class App {
           <div class='stat-label'>Ratio moyen</div>
           <div class='stat-value success' id='stat-ratio'>0.0</div>
         </div>
-      </div>
-      <div class='global-chart-wrap' id='global-chart-wrap'>
-        <div class='global-chart-label'>Upload global (24h)</div>
-        <div class='global-chart' id='global-chart'></div>
       </div>
       <div class='main-content'>
         <div class='panel panel-left'>
@@ -477,19 +447,12 @@ export class App {
 
     this.renderSessions();
     this.renderLogPanel();
-    this.initGlobalChart();
     this.setupModalEvents();
     this.setupSearch();
     this.setupTrayButton();
     this.setupMiniButton();
     document.getElementById('btn-settings')?.addEventListener('click', () => this.openSettings());
     this.setupAboutModal();
-  }
-
-  initGlobalChart() {
-    const container = document.getElementById('global-chart');
-    if (!container) return;
-    this.globalChart = new SpeedChart(container, { height: 60, color: '#3b82f6', maxPoints: 120 });
   }
 
   savePreset(preset) {
@@ -736,10 +699,6 @@ export class App {
     if (countEl) countEl.textContent = displaySessions.length + ' torrent' + (displaySessions.length !== 1 ? 's' : '');
     if (displaySessions.length === 0) {
       this.sessionCards?.forEach((card) => {
-        if (this._intersectionObserver) {
-          const chartWrap = card.element.querySelector('.session-chart-wrap');
-          if (chartWrap) this._intersectionObserver.unobserve(chartWrap);
-        }
         card.element.remove();
       });
       this.sessionCards?.clear();
@@ -776,23 +735,14 @@ export class App {
           onPause: (id) => this.handlePause(id),
           onResume: (id) => this.handleResume(id),
           isSelected: session.id === this.selectedSessionId,
-          lazyChart: true,
         });
         this.sessionCards.set(session.id, card);
         this._sessionHashes.set(session.id, sessionHash(session));
         list.appendChild(card.element);
-        if (this._intersectionObserver && card.element) {
-          const chartWrap = card.element.querySelector('.session-chart-wrap');
-          if (chartWrap) this._intersectionObserver.observe(chartWrap);
-        }
       }
     });
     this.sessionCards.forEach((card, id) => {
       if (!currentIds.has(id)) {
-        if (this._intersectionObserver && card.element) {
-          const chartWrap = card.element.querySelector('.session-chart-wrap');
-          if (chartWrap) this._intersectionObserver.unobserve(chartWrap);
-        }
         card.element.remove();
         this.sessionCards.delete(id);
         this._sessionHashes.delete(id);
@@ -873,10 +823,6 @@ export class App {
         // la session ne la renverra jamais.
         const card = this.sessionCards.get(id);
         if (card) {
-          if (this._intersectionObserver) {
-            const chartWrap = card.element.querySelector('.session-chart-wrap');
-            if (chartWrap) this._intersectionObserver.unobserve(chartWrap);
-          }
           card.element.remove();
           this.sessionCards.delete(id);
           this._sessionHashes.delete(id);
@@ -954,7 +900,6 @@ export class App {
         this.updateStats();
         this.renderSessions();
         this.checkRatioAlerts();
-        this.updateGlobalChart();
         if (this.autoRestartEnabled) this.checkAutoRestart(prevSessions);
         const shouldUpdateLog = !this.selectedSessionId
           || prevSessions.length !== this.sessions.length
@@ -988,7 +933,7 @@ export class App {
   }
 
   /// Somme des vitesses UL des sessions en cours : seule base de la carte
-  /// « Vitesse UL » et du graphe global. Une session arretee ou restauree au
+  /// « Vitesse UL ». Une session arretee ou restauree au
   /// demarrage garde sa derniere vitesse connue en memoire, et l'additionner
   /// affichait « 800 KB/s » avec zero session active.
   totalUploadSpeed() {
@@ -996,11 +941,6 @@ export class App {
       (sum, s) => sum + (s.status === 'running' ? (Number(s.current_upload_speed) || 0) : 0),
       0,
     );
-  }
-
-  updateGlobalChart() {
-    if (!this.globalChart) return;
-    this.globalChart.push(this.totalUploadSpeed());
   }
 
   checkAutoRestart(prevSessions) {
@@ -1053,7 +993,7 @@ export class App {
     setStat('stat-upload', upVal, upUnit);
     setStat('stat-download', dlVal, dlUnit);
 
-    // Vitesse UL agregee : une consigne, donc sans pastille de variation.
+    // Vitesse UL agregee : la somme des consignes des sessions en cours.
     // Valeur et unite separees comme les autres cartes (« 18.4 » + « GB ») :
     // a cinq cartes, la place manque pour « 18.4 MB/s » en 22 px.
     const { value, unit } = formatSpeedParts(this.totalUploadSpeed());

@@ -1,8 +1,4 @@
-import { SpeedChart } from './SpeedChart.js';
 import { escapeHtml, escapeAttr } from './escape.js';
-
-// Le graphe garde 60 points : c'est la borne de l'historique de vitesse.
-const HISTORY_LIMIT = 60;
 
 /** Vitesse eclatee en valeur + unite, pour les endroits qui stylent l'unite. */
 export function formatSpeedParts(kbps) {
@@ -18,6 +14,17 @@ function formatSpeed(kbps) {
   return unit ? value + ' ' + unit : value;
 }
 
+/** Champs affiches par la carte, tels que la vue de session les nomme. */
+function metricsOf(s) {
+  return {
+    uploadedMb: Number(s.total_uploaded_mb) || 0,
+    uploadSpeed: Number(s.current_upload_speed) || 0,
+    ratio: Number(s.ratio) || 0,
+    progress: Number(s.progress_percent) || 0,
+    elapsed: Number(s.elapsed_seconds) || 0,
+  };
+}
+
 export class SessionCard {
   constructor(session, options) {
     this.session = session;
@@ -28,16 +35,7 @@ export class SessionCard {
     this.onPause = options.onPause;
     this.onResume = options.onResume;
     this.isSelected = options.isSelected || false;
-    this.lazyChart = options.lazyChart || false;
-    this.speedHistory = [];
-    this.chart = null;
-    this._isVisible = false;
-    this._lastSpeed = null;
     this._lastStatus = null;
-    this._lastUpload = null;
-    this._lastRatio = null;
-    this._lastProgress = null;
-    this._lastTime = null;
 
     this.element = this.createElement();
     this.attachCardEvents();
@@ -57,32 +55,11 @@ export class SessionCard {
     card.innerHTML = this.renderHTML(s);
     this.element = card;
 
-    if (!this.lazyChart) {
-      this.initChart(s);
-    }
-
     return card;
   }
 
-  initChart(s) {
-    const root = this.element ?? null;
-    const chartContainer = root?.querySelector('.session-chart');
-    if (chartContainer && !this.chart) {
-      this.chart = new SpeedChart(chartContainer, { height: 50, color: '#22c55e' });
-      this.pushSpeed(Number(s.current_upload_speed ?? s.upload_speed ?? s.speed ?? 0) || 0);
-    }
-  }
-
   renderHTML(s) {
-    const statusClass = this.getStatusClass(s.status);
-    const statusText = this.getStatusText(s.status);
-    const uploadedMb = Number(s.total_uploaded_mb ?? s.uploaded_mb ?? s.uploaded ?? 0) || 0;
-    const uploadSpeed = Number(s.current_upload_speed ?? s.upload_speed ?? s.speed ?? 0) || 0;
-    const downloadedMb = Number(s.total_downloaded_mb ?? s.downloaded_mb ?? s.downloaded ?? 1) || 1;
-    const rawRatio = Number(s.ratio ?? (downloadedMb > 0 ? uploadedMb / downloadedMb : 0)) || 0;
-    const ratio = Number.isFinite(rawRatio) ? rawRatio : 0;
-    const progress = Number(s.progress_percent ?? s.progress ?? s.downloaded_percent ?? 0) || 0;
-    const elapsed = Number(s.elapsed_seconds ?? s.elapsed ?? s.uptime ?? 0) || 0;
+    const { uploadedMb, uploadSpeed, ratio, progress, elapsed } = metricsOf(s);
     const torrentPath = s.config?.torrent_path || '';
     const client = s.config?.client || '?';
     const port = s.config?.port ?? '?';
@@ -90,10 +67,10 @@ export class SessionCard {
     return `
       <div class="session-card-header">
         <div class="session-card-info">
-          <div class="session-status-dot ${statusClass}"></div>
+          <div class="session-status-dot ${this.getStatusClass(s.status)}"></div>
           <div>
             <div class="session-name" title="${escapeAttr(torrentPath)}">${escapeHtml(this.getTorrentName(torrentPath))}</div>
-            <div class="session-meta">${escapeHtml(client)} &middot; port ${escapeHtml(String(port))} &middot; ${escapeHtml(statusText)}</div>
+            <div class="session-meta">${escapeHtml(client)} &middot; port ${escapeHtml(String(port))} &middot; ${escapeHtml(this.getStatusText(s.status))}</div>
           </div>
         </div>
         <div class="session-actions">
@@ -112,16 +89,12 @@ export class SessionCard {
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Ratio</div>
-          <div class="session-metric-value" data-stat="ratio">${Number.isFinite(ratio) ? ratio.toFixed(1) : '—'}</div>
+          <div class="session-metric-value" data-stat="ratio">${ratio.toFixed(1)}</div>
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Temps</div>
           <div class="session-metric-value" data-stat="time">${this.formatTime(elapsed)}</div>
         </div>
-      </div>
-
-      <div class="session-chart-wrap">
-        <div class="session-chart"></div>
       </div>
 
       <div class="session-progress">
@@ -163,27 +136,13 @@ export class SessionCard {
     });
   }
 
-  pushSpeed(kbps) {
-    this.speedHistory.push(kbps || 0);
-    if (this.speedHistory.length > HISTORY_LIMIT) this.speedHistory.shift();
-    if (this.chart) {
-      this.chart.data = this.speedHistory;
-      this.chart.draw();
-    }
-  }
-
   update(session) {
     this.session = session;
     const s = session;
 
-    const uploadedMb = Number(s.total_uploaded_mb ?? s.uploaded_mb ?? s.uploaded ?? 0) || 0;
-    const uploadSpeed = Number(s.current_upload_speed ?? s.upload_speed ?? s.speed ?? 0) || 0;
-    const downloadedMb = Number(s.total_downloaded_mb ?? s.downloaded_mb ?? s.downloaded ?? 1) || 1;
-    const rawRatio = Number(s.ratio ?? (downloadedMb > 0 ? uploadedMb / downloadedMb : 0)) || 0;
-    const ratio = Number.isFinite(rawRatio) ? rawRatio : 0;
-    const progress = Number(s.progress_percent ?? s.progress ?? s.downloaded_percent ?? 0) || 0;
-    const elapsed = Number(s.elapsed_seconds ?? s.elapsed ?? s.uptime ?? 0) || 0;
-
+    // Seul le statut change la structure de la carte (point, libelle, actions).
+    // Les valeurs sont reecrites a chaque appel : l'appelant ne rappelle
+    // `update` que si un champ affiche a change (`sessionHash`).
     if (this._lastStatus !== s.status) {
       this._lastStatus = s.status;
       const dot = this.element.querySelector('.session-status-dot');
@@ -202,41 +161,20 @@ export class SessionCard {
       }
     }
 
-    if (this._lastUpload !== uploadedMb) {
-      this._lastUpload = uploadedMb;
-      const uploadEl = this.element.querySelector('[data-stat="upload"]');
-      if (uploadEl) uploadEl.textContent = this.formatSize(uploadedMb);
-    }
+    const m = metricsOf(s);
+    this.setText('upload', this.formatSize(m.uploadedMb));
+    this.setText('speed', formatSpeed(m.uploadSpeed));
+    this.setText('ratio', m.ratio.toFixed(1));
+    this.setText('time', this.formatTime(m.elapsed));
 
-    if (this._lastSpeed === null || Math.abs((this._lastSpeed || 0) - uploadSpeed) > 0.1) {
-      this._lastSpeed = uploadSpeed;
-      const speedEl = this.element.querySelector('[data-stat="speed"]');
-      if (speedEl) speedEl.textContent = formatSpeed(uploadSpeed);
-      // L'historique doit tourner meme quand le graphe n'est pas encore visible
-      // (cartes creees avec `lazyChart`) ; `pushSpeed` ne dessine que s'il
-      // existe deja.
-      this.pushSpeed(uploadSpeed);
-    }
-
-    if (this._lastRatio !== ratio) {
-      this._lastRatio = ratio;
-      const ratioEl = this.element.querySelector('[data-stat="ratio"]');
-      if (ratioEl) ratioEl.textContent = Number.isFinite(ratio) ? ratio.toFixed(1) : '—';
-    }
-
-    if (this._lastProgress !== progress) {
-      this._lastProgress = progress;
-      const progressEl = this.element.querySelector('[data-stat="progress"]');
-      if (progressEl) progressEl.style.width = Math.min(progress, 100) + '%';
-    }
-
-    if (this._lastTime !== elapsed) {
-      this._lastTime = elapsed;
-      const timeEl = this.element.querySelector('[data-stat="time"]');
-      if (timeEl) timeEl.textContent = this.formatTime(elapsed);
-    }
+    const bar = this.element.querySelector('[data-stat="progress"]');
+    if (bar) bar.style.width = Math.min(m.progress, 100) + '%';
   }
 
+  setText(stat, text) {
+    const el = this.element.querySelector('[data-stat="' + stat + '"]');
+    if (el) el.textContent = text;
+  }
 
   setSelected(isSelected) {
     this.isSelected = isSelected;
@@ -286,7 +224,7 @@ export class SessionCard {
     }
   }
 
-    getTorrentName(path) {
+  getTorrentName(path) {
     if (!path) return 'Unknown';
     const idx = path.lastIndexOf('/');
     const idx2 = path.lastIndexOf('\\');
