@@ -553,24 +553,6 @@ html, body {
 
 .session-metric-value.success { color: var(--success); }
 
-/* Ligne « vitesse + pastille » : la pastille ne doit jamais renvoyer la valeur
-   a la ligne ni decaler la colonne quand elle apparait. D'ou l'alignement sur
-   une ligne de base commune et la largeur reservee ci-dessous. */
-.session-metric-value.success {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.session-metric-speed {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .session-progress {
   height: 3px;
   background: var(--bg-primary);

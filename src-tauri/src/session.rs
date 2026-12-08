@@ -41,7 +41,6 @@ pub struct SessionState {
     pub ratio: f64,
     pub logs: Vec<LogEntry>,
     pub progress_percent: f64,
-    pub elapsed_seconds: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -143,7 +142,6 @@ impl SessionManager {
                 message: format!("Session initialisée (moteur : {})", engine_path.display()),
             }],
             progress_percent: 0.0,
-            elapsed_seconds: 0,
         };
 
         self.sessions.insert(id.clone(), state);
@@ -564,13 +562,12 @@ fn to_view_limited(state: &SessionState, now: DateTime<Local>, log_limit: usize)
     let mut ratio = state.ratio;
     let progress = state.progress_percent;
 
-    // Session en cours : entre deux annonces (toutes les ~30 s), on complete les
-    // totaux avec la consigne.
+    // Session en cours : entre deux annonces (toutes les ~30 s), les totaux
+    // connus datent du dernier passage du tracker. Le moteur applique la
+    // consigne en octets/seconde (cf. input.go) : c'est le seul estimateur
+    // disponible, puisqu'aucune mesure du trafic reel n'est accessible entre
+    // deux annonces.
     if state.status == SessionStatus::Running {
-        // Totaux : entre deux annonces (toutes les ~30 s), on complete avec la
-        // consigne — l'engine l'applique en octets/seconde (cf. input.go). Cet
-        // estimateur reste sur la consigne : l'extrapoler avec une vitesse
-        // deduite du trafic gonflerait le total apres un pic.
         if let Ok(ul_bps) = parse_speed_config(&state.config.ul_speed) {
             let estimated = ul_bps * elapsed as f64 / (1024.0 * 1024.0);
             if total_uploaded < estimated {
@@ -658,7 +655,6 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
     let now = Local::now();
 
     state.last_update = now;
-    state.elapsed_seconds = now.signed_duration_since(state.created_at).num_seconds().max(0) as u64;
 
     let msg_lower = msg.to_lowercase();
 
@@ -852,7 +848,6 @@ mod tests {
             ratio: 0.0,
             logs: Vec::new(),
             progress_percent: 0.0,
-            elapsed_seconds: 0,
         }
     }
 
@@ -910,7 +905,7 @@ mod tests {
     }
 
     /// La vue expose la consigne que le moteur imprime, telle quelle : plus de
-    /// repli sur la config a chaque lecture, qui ecrasait la mesure.
+    /// repli sur la config a chaque lecture, qui ecrasait cette valeur.
     #[test]
     fn engine_reported_speed_reaches_the_view() {
         let mut s = session_with_id("s1");
@@ -924,8 +919,8 @@ mod tests {
         assert!((view.current_download_speed - 1024.0).abs() < 1e-6, "{}", view.current_download_speed);
     }
 
-    /// Une variation de trafic doit se voir d'une vue a l'autre : c'est ce que
-    /// compare la pastille.
+    /// Une consigne reimprimee avec une autre valeur doit se voir d'une vue a
+    /// l'autre, sans attendre un rafraichissement de plus.
     #[test]
     fn reported_speed_changes_reach_the_view() {
         let mut s = session_with_id("s1");
