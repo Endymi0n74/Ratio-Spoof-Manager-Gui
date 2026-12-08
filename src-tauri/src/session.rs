@@ -33,11 +33,9 @@ pub struct SessionState {
     pub status: SessionStatus,
     pub created_at: DateTime<Local>,
     pub last_update: DateTime<Local>,
-    pub last_announce: Option<DateTime<Local>>,
     pub total_uploaded_mb: f64,
     pub total_downloaded_mb: f64,
     pub current_upload_speed: f64,
-    pub current_download_speed: f64,
     pub ratio: f64,
     pub logs: Vec<LogEntry>,
     pub progress_percent: f64,
@@ -120,18 +118,16 @@ impl SessionManager {
         let id = Uuid::new_v4().to_string();
         let now = Local::now();
         // Consigne de depart, le temps que le moteur imprime son premier bloc.
-        let (upload_speed, download_speed) = configured_speeds(&config);
+        let upload_speed = configured_upload_speed(&config);
         let state = SessionState {
             id: id.clone(),
             config: config.clone(),
             status: SessionStatus::Starting,
             created_at: now,
             last_update: now,
-            last_announce: None,
             total_uploaded_mb: 0.0,
             total_downloaded_mb: 0.0,
             current_upload_speed: upload_speed,
-            current_download_speed: download_speed,
             ratio: 0.0,
             logs: vec![LogEntry {
                 timestamp: now,
@@ -558,7 +554,6 @@ fn to_view_limited(state: &SessionState, now: DateTime<Local>, log_limit: usize)
     let mut total_uploaded = state.total_uploaded_mb;
     let mut total_downloaded = state.total_downloaded_mb;
     let mut ratio = state.ratio;
-    let progress = state.progress_percent;
 
     // Session en cours : entre deux annonces (toutes les ~30 s), les totaux
     // connus datent du dernier passage du tracker. Le moteur applique la
@@ -597,7 +592,7 @@ fn to_view_limited(state: &SessionState, now: DateTime<Local>, log_limit: usize)
         current_upload_speed: state.current_upload_speed,
         ratio,
         logs,
-        progress_percent: progress,
+        progress_percent: state.progress_percent,
         elapsed_seconds: elapsed,
     }
 }
@@ -644,20 +639,17 @@ fn parse_log_line(line: &str) -> LogEntry {
 /// - l'annonce, toutes les ~30 s : `#1 downloaded: 800.00MiB(4.00%) | left:
 ///   19.20GiB | uploaded: 200.00MiB | next announce in: 4m26s` — elle porte
 ///   les **totaux cumulés** réels côté tracker ;
-/// - le bloc rafraîchi chaque seconde : `Download Speed: 2.00MiB/s`,
-///   `Upload Speed: 500.00KiB/s`, `Size: 30.00GiB`.
+/// - le bloc rafraîchi chaque seconde, dont seule la vitesse d'envoi est lue :
+///   `Upload Speed: 500.00KiB/s`. La ligne `Download Speed:` est ignorée, faute
+///   d'affichage pour elle.
 fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
-    let msg = &log.message;
-    let now = Local::now();
+    state.last_update = Local::now();
 
-    state.last_update = now;
-
-    let msg_lower = msg.to_lowercase();
+    let msg_lower = log.message.to_lowercase();
 
     // Totaux : la ligne d'annonce fait foi, on ne garde que les valeurs
     // croissantes (chaque annonce repart de l'état cumulé du tracker).
     if msg_lower.contains("downloaded:") {
-        state.last_announce = Some(now);
         if let Some(bytes) = parse_size_after(&msg_lower, "downloaded:") {
             let total_mb = bytes / (1024.0 * 1024.0);
             if total_mb > state.total_downloaded_mb {
@@ -681,23 +673,15 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
     // Vitesses (valeur déjà par seconde) ; l'affichage attend des kB/s
     // (binaires : le KB/s affiché est un KiB/s, comme partout dans l'interface).
     // C'est une consigne, pas une mesure : elle ne bouge pas d'elle-meme.
-    if msg_lower.contains("download speed:") {
-        if let Some(bps) = parse_speed_after(&msg_lower, "download speed:") {
-            state.current_download_speed = bps / 1024.0;
-        }
-    }
-    if msg_lower.contains("upload speed:") {
-        if let Some(bps) = parse_speed_after(&msg_lower, "upload speed:") {
-            state.current_upload_speed = bps / 1024.0;
-        }
+    if let Some(bps) = parse_size_after(&msg_lower, "upload speed:") {
+        state.current_upload_speed = bps / 1024.0;
     }
 }
 
-/// Vitesses de depart (KiB/s), tirees de la consigne : le moteur ne les imprime
-/// qu'une seconde apres le demarrage.
-fn configured_speeds(config: &SessionConfig) -> (f64, f64) {
-    let to_kbps = |raw: &str| parse_speed_config(raw).map(|bps| bps / 1024.0).unwrap_or(0.0);
-    (to_kbps(&config.ul_speed), to_kbps(&config.dl_speed))
+/// Vitesse d'envoi de depart (KiB/s), tiree de la consigne : le moteur ne
+/// l'imprime qu'une seconde apres le demarrage.
+fn configured_upload_speed(config: &SessionConfig) -> f64 {
+    parse_speed_config(&config.ul_speed).map(|bps| bps / 1024.0).unwrap_or(0.0)
 }
 
 /// Convertit la saisie utilisateur en **octets par seconde**, la convention du
@@ -724,7 +708,7 @@ fn parse_speed_config(val: &str) -> Result<f64> {
 /// Analyse « <nombre><unité> » juste après un mot-clé — sans espace entre les
 /// deux, au format `humanReadableSize` de printer.go — et renvoie la valeur
 /// avec son unité (minuscules, l'appelant passe déjà une chaîne lowercasée).
-fn number_and_unit_after(msg_lower: &str, keyword: &str) -> Option<(f64, String)> {
+fn number_and_unit_after<'a>(msg_lower: &'a str, keyword: &str) -> Option<(f64, &'a str)> {
     let idx = msg_lower.find(keyword)?;
     let after = &msg_lower[idx + keyword.len()..];
     let bytes = after.as_bytes();
@@ -744,7 +728,8 @@ fn number_and_unit_after(msg_lower: &str, keyword: &str) -> Option<(f64, String)
         return None;
     }
     let val: f64 = after[num_start..i].parse().ok()?;
-    let unit: String = after[i..].chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+    let rest = &after[i..];
+    let unit = &rest[..rest.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(rest.len())];
     if unit.is_empty() {
         return None;
     }
@@ -763,16 +748,12 @@ fn iec_multiplier(unit: &str) -> Option<f64> {
     }
 }
 
-/// Taille qui suit un mot-clé (« downloaded: 800.00MiB »), en octets.
+/// Taille qui suit un mot-clé (« downloaded: 800.00MiB »), en octets. Sert
+/// aussi aux vitesses (« Upload Speed: 500.00KiB/s ») : le « /s » du format
+/// n'a pas besoin d'être consommé, on obtient des octets par seconde.
 fn parse_size_after(msg_lower: &str, keyword: &str) -> Option<f64> {
     let (val, unit) = number_and_unit_after(msg_lower, keyword)?;
-    Some(val * iec_multiplier(&unit)?)
-}
-
-/// Vitesse qui suit un mot-clé (« Upload Speed: 500.00KiB/s »), en octets par
-/// seconde — le « /s » du format n'a pas besoin d'être consommé.
-fn parse_speed_after(msg_lower: &str, keyword: &str) -> Option<f64> {
-    parse_size_after(msg_lower, keyword)
+    Some(val * iec_multiplier(unit)?)
 }
 
 /// Pourcentage entre parenthèses qui suit un mot-clé : « downloaded:
@@ -836,11 +817,9 @@ mod tests {
             status: SessionStatus::Running,
             created_at: now,
             last_update: now,
-            last_announce: None,
             total_uploaded_mb: 0.0,
             total_downloaded_mb: 0.0,
             current_upload_speed: 0.0,
-            current_download_speed: 0.0,
             ratio: 0.0,
             logs: Vec::new(),
             progress_percent: 0.0,
@@ -862,7 +841,6 @@ mod tests {
         assert!((s.total_uploaded_mb - 200.0).abs() < 1e-9, "{}", s.total_uploaded_mb);
         assert!((s.progress_percent - 4.0).abs() < 1e-9, "{}", s.progress_percent);
         assert!((s.ratio - 0.25).abs() < 1e-9, "{}", s.ratio);
-        assert!(s.last_announce.is_some(), "la ligne d'annonce date la dernière annonce");
     }
 
     /// Les totaux ne font qu'augmenter : une annonce qui repartirait derrière
@@ -877,6 +855,38 @@ mod tests {
         assert!((s.total_downloaded_mb - 250.0).abs() < 1e-9, "{}", s.total_downloaded_mb);
     }
 
+    /// Les extracteurs refusent ce qu'ils ne savent pas lire, et l'UTF-8
+    /// multi-octets avant le nombre ne doit pas les faire deraper : la coupe se
+    /// fait sur des frontieres de caractere, jamais au milieu.
+    #[test]
+    fn number_and_unit_after_handles_multibyte_and_missing_units() {
+        assert_eq!(
+            number_and_unit_after("téléchargé: 1.50gib", "téléchargé:"),
+            Some((1.5, "gib"))
+        );
+        assert_eq!(
+            parse_size_after("téléchargé: 1.50gib", "téléchargé:"),
+            Some(1.5 * 1024.0 * 1024.0 * 1024.0)
+        );
+        assert_eq!(number_and_unit_after("x: 7.00", "x:"), None, "unite absente : refuser");
+        assert_eq!(number_and_unit_after("x: aucun", "x:"), None);
+        assert_eq!(number_and_unit_after("sans mot-cle", "x:"), None);
+    }
+
+    /// La ligne `Download Speed:` n'a plus de champ derriere elle : elle doit
+    /// traverser le parseur sans rien modifier, ni totaux ni ratio.
+    #[test]
+    fn download_speed_line_leaves_the_state_untouched() {
+        let mut s = session_with_id("s1");
+        s.total_downloaded_mb = 42.0;
+
+        update_stats_from_log(&mut s, &parse_log_line("Download Speed: 1.00MiB/s"));
+
+        assert_eq!(s.total_downloaded_mb, 42.0, "un en-tete ne fait pas un total");
+        assert_eq!(s.current_upload_speed, 0.0, "seule la vitesse d'envoi est lue");
+        assert_eq!(s.ratio, 0.0);
+    }
+
     #[test]
     fn iec_units_are_converted_to_bytes() {
         assert_eq!(parse_size_after("downloaded: 1.50gib", "downloaded:"), Some(1.5 * 1024.0 * 1024.0 * 1024.0));
@@ -887,15 +897,13 @@ mod tests {
         assert_eq!(parse_size_after("x: aucun", "x:"), None);
     }
 
-    /// Le bloc d'en-tête (rafraîchi chaque seconde) alimente les vitesses
-    /// courantes — en kB/s côté affichage — sans toucher aux totaux.
+    /// Le bloc d'en-tête (rafraîchi chaque seconde) alimente la vitesse d'envoi
+    /// courante, en kB/s côté affichage, sans toucher aux totaux.
     #[test]
-    fn header_block_feeds_current_speeds_in_kbps() {
+    fn header_block_feeds_current_upload_speed_in_kbps() {
         let mut s = session_with_id("s1");
-        update_stats_from_log(&mut s, &parse_log_line("Download Speed: 2.00MiB/s"));
         update_stats_from_log(&mut s, &parse_log_line("Upload Speed: 512.00KiB/s"));
 
-        assert!((s.current_download_speed - 2048.0).abs() < 1e-6, "{}", s.current_download_speed);
         assert!((s.current_upload_speed - 512.0).abs() < 1e-6, "{}", s.current_upload_speed);
         assert_eq!(s.total_downloaded_mb, 0.0, "l'en-tête ne doit pas faire office de total");
     }
@@ -906,7 +914,6 @@ mod tests {
     fn engine_reported_speed_reaches_the_view() {
         let mut s = session_with_id("s1");
         s.config.ul_speed = "5mbps".to_string(); // 5120 KiB/s demandes
-        s.config.dl_speed = "2mbps".to_string(); // 2048 KiB/s demandes
         update_stats_from_log(&mut s, &parse_log_line("Upload Speed: 300.00KiB/s"));
 
         let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
@@ -944,14 +951,13 @@ mod tests {
     /// qu'une seconde plus tard. Une valeur illisible laisse zero plutot que de
     /// faire echouer la creation de la session.
     #[test]
-    fn configured_speeds_seed_the_session_before_the_engine_reports() {
+    fn configured_upload_speed_seeds_the_session_before_the_engine_reports() {
         let mut s = session_with_id("s1");
         s.config.ul_speed = "800kbps".to_string();
-        s.config.dl_speed = "2mbps".to_string();
-        assert_eq!(configured_speeds(&s.config), (800.0, 2048.0));
+        assert_eq!(configured_upload_speed(&s.config), 800.0);
 
-        s.config.dl_speed = "pas une vitesse".to_string();
-        assert_eq!(configured_speeds(&s.config), (800.0, 0.0));
+        s.config.ul_speed = "pas une vitesse".to_string();
+        assert_eq!(configured_upload_speed(&s.config), 0.0);
     }
 
     /// L'estimateur de secours parle désormais octets/seconde, convention du
