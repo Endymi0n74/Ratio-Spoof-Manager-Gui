@@ -45,6 +45,13 @@ pub struct SessionState {
     /// l'API.
     #[serde(skip)]
     pub speed_reference: Option<(DateTime<Local>, f64, f64)>,
+    /// Numero de la derniere annonce vue (`#3` dans le bloc du moteur). Le
+    /// moteur reimprime tout son historique chaque seconde : un numero
+    /// superieur est la seule marque d'une nouvelle annonce, donc la seule
+    /// facon de publier un debit nul quand les totaux ne progressent plus.
+    /// Interne : absent de l'API.
+    #[serde(skip)]
+    pub announce_seq: Option<u32>,
     pub created_at: DateTime<Local>,
     pub last_update: DateTime<Local>,
     pub last_announce: Option<DateTime<Local>>,
@@ -161,6 +168,7 @@ impl SessionManager {
             last_announce: None,
             speed_source: SpeedSource::None,
             speed_reference: None,
+            announce_seq: None,
             total_uploaded_mb: 0.0,
             total_downloaded_mb: 0.0,
             current_upload_speed: 0.0,
@@ -707,10 +715,23 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
     // Totaux : la ligne d'annonce fait foi, on ne garde que les valeurs
     // croissantes (chaque annonce repart de l'état cumulé du tracker).
     if msg_lower.contains("downloaded:") {
-        // Totaux avant cette ligne. Le moteur reimprime son bloc d'annonces a
+        // Totaux avant cette ligne. Le moteur reimprime tout son historique a
         // chaque seconde avec les memes valeurs : seule une progression de
         // total est un evenement.
         let before = (state.total_uploaded_mb, state.total_downloaded_mb);
+        // Une vraie annonce se reconnait a son numero (`#1`, `#2`, ...), qui ne
+        // progresse qu'une fois par cycle alors que les lignes d'historique
+        // sont recopiees telles quelles. Sans ce signal, un total qui ne bouge
+        // plus (trafic arrete, tracker muet) ne produirait jamais de mesure et
+        // la derniere vitesse resterait affichee pour toujours.
+        let is_new_announce = match parse_announce_seq(&msg_lower) {
+            Some(seq) => {
+                let is_new = !matches!(state.announce_seq, Some(seen) if seen >= seq);
+                state.announce_seq = state.announce_seq.max(Some(seq));
+                is_new
+            }
+            None => false,
+        };
         state.last_announce = Some(now);
         if let Some(bytes) = parse_size_after(&msg_lower, "downloaded:") {
             let total_mb = bytes / (1024.0 * 1024.0);
@@ -732,13 +753,17 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
         }
 
         // Vitesse deduite du trafic : ecart des totaux depuis la derniere
-        // mesure, ramene en KiB/s. Seule une progression est un evenement (le
-        // bloc est reimprime chaque seconde avec les memes totaux), et la
-        // reference n'avance qu'apres une mesure aboutie : une fenetre trop
-        // courte n'est pas consommee, la progression suivante mesure donc
-        // l'ecart cumule. Faire avancer la reference sur une rafale
-        // repousserait la fenetre a chaque annonce, sans jamais mesurer.
-        if state.total_uploaded_mb > before.0 || state.total_downloaded_mb > before.1 {
+        // mesure, ramene en KiB/s. La reference n'avance qu'apres une mesure
+        // aboutie : une fenetre trop courte n'est pas consommee, l'annonce
+        // suivante mesure donc l'ecart cumule (sinon une rafale repousserait la
+        // fenetre a chaque annonce, sans jamais mesurer).
+        //
+        // Une vraie annonce clôt la fenetre meme quand rien n'a circule : c'est
+        // la seule facon de publier un debit nul plutot que de figer la derniere
+        // vitesse.
+        let progressed =
+            state.total_uploaded_mb > before.0 || state.total_downloaded_mb > before.1;
+        if progressed || is_new_announce {
             match state.speed_reference {
                 Some((at, prev_uploaded, prev_downloaded)) => {
                     let seconds = now.signed_duration_since(at).num_milliseconds() as f64 / 1000.0;
@@ -785,6 +810,18 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
 /// mesure.
 fn traffic_speed(previous_mb: f64, current_mb: f64, seconds: f64) -> f64 {
     (current_mb - previous_mb) * 1024.0 / seconds
+}
+
+/// Numero d'annonce en tete de ligne (`#2 downloaded: …`). Le moteur recopie
+/// son historique chaque seconde, numeros compris : seul un numero superieur au
+/// plus grand deja vu marque une nouvelle annonce.
+fn parse_announce_seq(msg_lower: &str) -> Option<u32> {
+    let rest = msg_lower.trim_start().strip_prefix('#')?;
+    let digits: &str = rest.split(|c: char| !c.is_ascii_digit()).next()?;
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// Convertit la saisie utilisateur en **octets par seconde**, la convention du
@@ -926,6 +963,7 @@ mod tests {
             last_announce: None,
             speed_source: SpeedSource::None,
             speed_reference: None,
+            announce_seq: None,
             total_uploaded_mb: 0.0,
             total_downloaded_mb: 0.0,
             current_upload_speed: 0.0,
@@ -1103,6 +1141,74 @@ mod tests {
 
         assert!((derived - 1024.0).abs() < 1.0, "{}", derived);
         assert_eq!(s.current_upload_speed, derived);
+    }
+
+    /// Une vraie annonce qui n'apporte aucun octet de plus est un debit nul, pas
+    /// une absence de mesure : sans ca, la derniere vitesse reste affichee pour
+    /// toujours des que le trafic s'arrete.
+    #[test]
+    fn a_real_announce_without_progress_publishes_a_zero_speed() {
+        let mut s = session_with_id("s1");
+        s.config.ul_speed = "800kbps".to_string();
+        s.total_uploaded_mb = 130.0;
+        s.total_downloaded_mb = 520.0;
+        s.current_upload_speed = 1024.0;
+        s.current_download_speed = 4096.0;
+        s.speed_source = SpeedSource::Announce;
+        s.announce_seq = Some(2);
+        s.speed_reference = Some((
+            Local::now() - chrono::Duration::milliseconds(20_000),
+            130.0,
+            520.0,
+        ));
+
+        update_stats_from_log(
+            &mut s,
+            &parse_log_line(
+                "#3 downloaded: 520.00MiB(4.00%) | left: 0B | uploaded: 130.00MiB | next announce in: 19s",
+            ),
+        );
+
+        assert_eq!(s.speed_source, SpeedSource::Announce);
+        assert_eq!(s.current_upload_speed, 0.0, "aucun octet en 20 s");
+        assert_eq!(s.current_download_speed, 0.0);
+        let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
+        assert_eq!(view.current_upload_speed, 0.0, "la consigne ne reprend pas la main");
+    }
+
+    /// Le bloc reimprime reprend les numeros des annonces precedentes : ses
+    /// lignes ne doivent pas passer pour de nouvelles annonces, sinon la vitesse
+    /// retomberait a zero a chaque seconde.
+    #[test]
+    fn reprinted_history_is_not_a_new_announce() {
+        let mut s = session_with_id("s1");
+        s.total_uploaded_mb = 130.0;
+        s.total_downloaded_mb = 520.0;
+        s.current_upload_speed = 1024.0;
+        s.speed_source = SpeedSource::Announce;
+        s.announce_seq = Some(3);
+        s.speed_reference = Some((
+            Local::now() - chrono::Duration::milliseconds(20_000),
+            130.0,
+            520.0,
+        ));
+
+        for line in [
+            "#1 downloaded: 0.00B(0.00%) | left: 64.00KiB | uploaded: 0.00B | announced",
+            "#2 downloaded: 64.00KiB(100.00%) | left: 0B | uploaded: 15.73MiB | announced",
+            "#3 downloaded: 520.00MiB(4.00%) | left: 0B | uploaded: 130.00MiB | next announce in: 19s",
+        ] {
+            update_stats_from_log(&mut s, &parse_log_line(line));
+        }
+
+        assert_eq!(s.announce_seq, Some(3), "le plus grand numero vu est retenu");
+        assert_eq!(s.current_upload_speed, 1024.0, "une repetition n'est pas une annonce");
+    }
+
+    #[test]
+    fn announce_number_is_read_from_the_line_head() {
+        assert_eq!(parse_announce_seq("#3 downloaded: 0b(0.00%) | uploaded: 0b"), Some(3));
+        assert_eq!(parse_announce_seq("downloaded: 0b"), None, "sans numero, rien a dater");
     }
 
     #[test]
