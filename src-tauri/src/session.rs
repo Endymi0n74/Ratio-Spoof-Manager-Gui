@@ -601,34 +601,24 @@ fn parse_log_line(line: &str) -> LogEntry {
     let line = line.trim();
     let timestamp = Local::now();
 
-    if line.contains("announce") || line.contains("tracker") {
-        LogEntry {
-            timestamp,
-            level: LogLevel::Tracker,
-            source: "tracker".to_string(),
-            message: line.to_string(),
-        }
+    // Le classement garde son ordre : annonce/tracker, puis erreur, puis
+    // avertissement, puis information. Une ligne qui contient plusieurs
+    // mots-cles tombe donc dans le premier qui la reconnait.
+    let (level, source) = if line.contains("announce") || line.contains("tracker") {
+        (LogLevel::Tracker, "tracker")
     } else if line.contains("error") || line.contains("Error") || line.contains("FAIL") {
-        LogEntry {
-            timestamp,
-            level: LogLevel::Error,
-            source: "engine".to_string(),
-            message: line.to_string(),
-        }
+        (LogLevel::Error, "engine")
     } else if line.contains("warn") || line.contains("Warning") {
-        LogEntry {
-            timestamp,
-            level: LogLevel::Warn,
-            source: "engine".to_string(),
-            message: line.to_string(),
-        }
+        (LogLevel::Warn, "engine")
     } else {
-        LogEntry {
-            timestamp,
-            level: LogLevel::Info,
-            source: "engine".to_string(),
-            message: line.to_string(),
-        }
+        (LogLevel::Info, "engine")
+    };
+
+    LogEntry {
+        timestamp,
+        level,
+        source: source.to_string(),
+        message: line.to_string(),
     }
 }
 
@@ -853,6 +843,55 @@ mod tests {
             update_stats_from_log(&mut s, &line);
         }
         assert!((s.total_downloaded_mb - 250.0).abs() < 1e-9, "{}", s.total_downloaded_mb);
+    }
+
+    /// `parse_log_line` ne construit plus qu'un `LogEntry` : il choisit d'abord
+    /// un niveau et une source, puis les applique. Le classement doit rester
+    /// celui d'avant — annonce/tracker, erreur, avertissement, information —,
+    /// une ligne a plusieurs mots-cles restant dans le premier reconnu.
+    #[test]
+    fn parse_log_line_keeps_the_level_and_source_classification() {
+        let tracker = parse_log_line("#1 downloaded: 1.00MiB | announce");
+        assert!(matches!(tracker.level, LogLevel::Tracker));
+        assert_eq!(tracker.source, "tracker");
+
+        let announce_wins = parse_log_line("announce error: retry failed");
+        assert!(
+            matches!(announce_wins.level, LogLevel::Tracker),
+            "l'annonce prime sur l'erreur"
+        );
+
+        let tracker_only = parse_log_line("tracker: got 3 peers");
+        assert!(matches!(tracker_only.level, LogLevel::Tracker));
+        assert_eq!(tracker_only.source, "tracker");
+
+        let error = parse_log_line("Error: connection reset");
+        assert!(matches!(error.level, LogLevel::Error));
+        assert_eq!(error.source, "engine");
+
+        let fail = parse_log_line("engine FAIL");
+        assert!(matches!(fail.level, LogLevel::Error));
+
+        let lowercase_error = parse_log_line("error: connection reset");
+        assert!(matches!(lowercase_error.level, LogLevel::Error));
+
+        let warn = parse_log_line("Warning: disk almost full");
+        assert!(matches!(warn.level, LogLevel::Warn));
+        assert_eq!(warn.source, "engine");
+
+        let lowercase_warn = parse_log_line("warn: retrying");
+        assert!(matches!(lowercase_warn.level, LogLevel::Warn));
+
+        let error_wins = parse_log_line("error and warn together");
+        assert!(
+            matches!(error_wins.level, LogLevel::Error),
+            "l'erreur prime sur l'avertissement"
+        );
+
+        let trimmed = parse_log_line("  listening on 127.0.0.1:8080  ");
+        assert!(matches!(trimmed.level, LogLevel::Info));
+        assert_eq!(trimmed.source, "engine");
+        assert_eq!(trimmed.message, "listening on 127.0.0.1:8080");
     }
 
     /// Les extracteurs refusent ce qu'ils ne savent pas lire, et l'UTF-8
