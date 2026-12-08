@@ -9,7 +9,10 @@
 //      suivant (`Empreinte SHA-256 inattendue`) ;
 //   2. un asset absent du SHA256SUMS échoue sans toucher au lock : une release
 //      incomplète doit arrêter le bump, pas épingler quatre cibles sur cinq ;
-//   3. `--dry-run` n'écrit rien.
+//   3. `--dry-run` n'écrit rien ;
+//   4. un tag plus ancien est refusé (sauf `--allow-downgrade`), et l'écriture
+//      remplace le fichier au lieu de le réécrire en place (aucun lock tronqué
+//      ne doit pouvoir être laissé derrière).
 //
 // Le script est lancé comme un vrai processus (comme le garde-fou sidecar dans
 // `clients.test.js`) : c'est son code de sortie et sa sortie standard qui
@@ -18,7 +21,7 @@
 // en écriture.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -88,6 +91,11 @@ function runScript(args) {
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
+/** Fichiers restés dans le dossier de travail (hors lock et SHA256SUMS). */
+function leftovers() {
+  return readdirSync(workdir).filter((name) => name !== "engine.lock.json" && name !== "SHA256SUMS");
+}
+
 afterEach(() => {
   if (workdir) rmSync(workdir, { recursive: true, force: true });
   workdir = null;
@@ -150,5 +158,69 @@ describe("scripts/sync-lock.mjs", () => {
     expect(result.stdout).toContain("--dry-run : rien écrit");
     // Le tag et les cinq empreintes auraient changé : le fichier doit rester tel quel.
     expect(readFileSync(lockPath, "utf8")).toBe(before);
+  });
+
+  it("refuse un tag plus ancien que celui du lock, sans rien écrire", () => {
+    // Une faute de frappe (-v1.9.0 au lieu de -v1.10.0) a un SHA256SUMS valide :
+    // sans ce refus, le bump épinglerait une release ancienne en silence.
+    const lock = { ...lockFixture(), tag: "v2.0.0" };
+    const { lockPath, sumsPath } = prepare({ lock, sums: sumsText(sumsByAsset(lock)) });
+    const before = readFileSync(lockPath, "utf8");
+
+    const result = runScript(["--tag=v1.9.0", `--lock=${lockPath}`, `--sums=${sumsPath}`]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Rétrogradation refusée");
+    expect(result.stderr).toContain("--allow-downgrade");
+    expect(readFileSync(lockPath, "utf8")).toBe(before);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it("accepte la rétrogradation avec --allow-downgrade", () => {
+    const lock = { ...lockFixture(), tag: "v2.0.0" };
+    const sums = sumsByAsset(lock);
+    const { lockPath, sumsPath } = prepare({ lock, sums: sumsText(sums) });
+
+    const result = runScript([
+      "--tag=v1.9.0",
+      "--allow-downgrade",
+      `--lock=${lockPath}`,
+      `--sums=${sumsPath}`,
+    ]);
+
+    expect(result.status).toBe(0);
+    const written = JSON.parse(readFileSync(lockPath, "utf8"));
+    expect(written.tag).toBe("v1.9.0");
+    for (const triple of TRIPLES) {
+      expect(written.assets[triple].sha256, triple).toBe(sums[lock.assets[triple].name]);
+    }
+  });
+
+  it("ne bloque pas un tag qui n'a pas la forme vX.Y.Z", () => {
+    // Le garde ne compare que des versions lisibles ; un tag daté doit passer.
+    const lock = { ...lockFixture(), tag: "v2.0.0" };
+    const { lockPath, sumsPath } = prepare({ lock, sums: sumsText(sumsByAsset(lock)) });
+
+    const result = runScript(["--tag=nightly-20260701", `--lock=${lockPath}`, `--sums=${sumsPath}`]);
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(readFileSync(lockPath, "utf8")).tag).toBe("nightly-20260701");
+  });
+
+  it("remplace le fichier au lieu de le réécrire en place, sans laisser de temporaire", () => {
+    // Écriture atomique : le lock passe par un fichier temporaire puis un
+    // renommage. Une réécriture en place laisserait le même fichier (donc un lock
+    // tronqué possible si le processus meurt), et le temporaire doit disparaître.
+    const lock = lockFixture();
+    const { lockPath, sumsPath } = prepare({ lock, sums: sumsText(sumsByAsset(lock)) });
+    const before = statSync(lockPath);
+
+    const result = runScript(["--tag=v2.0.0", `--lock=${lockPath}`, `--sums=${sumsPath}`]);
+    expect(result.status).toBe(0);
+
+    // `ino` vaut 0 sur les systèmes de fichiers qui ne l'exposent pas : on ne
+    // peut alors rien conclure sur l'identité du fichier.
+    if (before.ino !== 0) expect(statSync(lockPath).ino).not.toBe(before.ino);
+    expect(leftovers()).toEqual([]);
   });
 });
