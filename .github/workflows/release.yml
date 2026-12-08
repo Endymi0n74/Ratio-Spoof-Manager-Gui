@@ -4,8 +4,8 @@ name: Release
 # + SHA256SUMS), l'installateur NSIS signé et `latest.json` (manifeste lu par
 # l'auto-updater), puis publie ces assets sur la release. Un tag v* déclenche la
 # chaîne complète ; le déclenchement manuel sert à (re)construire les assets d'un
-# tag existant : il build le réf sur lequel il est lancé (`--ref master` par
-# défaut, `--ref <tag>` pour une reconstruction fidèle du tag).
+# tag existant : il build le tag demandé (l'entrée `tag`, ou le tag depuis
+# lequel il est lancé), jamais une branche comme `master`.
 on:
   push:
     tags: ["v*"]
