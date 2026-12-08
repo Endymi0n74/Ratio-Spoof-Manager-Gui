@@ -266,6 +266,24 @@ describe("barre de statistiques : vitesse UL agregee", () => {
     expect(speedUnit()).toBe("KB/s");
   });
 
+  it("ignore la vitesse d'une session arretee ou restauree", () => {
+    // Une session restauree au demarrage garde sa derniere vitesse connue :
+    // l'additionner affichait une vitesse alors que rien ne tourne.
+    const stopped = { ...session("a", 800), status: "stopped" };
+    statsFor(stopped);
+
+    expect(speedValue()).toBe("—");
+    expect(speedUnit()).toBeUndefined();
+    expect(delta().textContent).toBe("");
+  });
+
+  it("ne compte que les sessions en cours dans la somme", () => {
+    statsFor(session("a", 600), { ...session("b", 900), status: "paused" });
+
+    expect(speedValue()).toBe("600");
+    expect(speedUnit()).toBe("KB/s");
+  });
+
   it("reste vide sur la premiere mesure", () => {
     statsFor(session("a", 500));
     expect(delta().textContent).toBe("");

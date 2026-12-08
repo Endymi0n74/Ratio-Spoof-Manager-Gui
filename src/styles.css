@@ -171,27 +171,28 @@ html, body {
 
 .stat-value.success { color: var(--success); }
 
-/* Valeur + pastille de variation de la vitesse UL agregee : meme regle que sur
-   les cartes de session (plus petite que la valeur, ligne de base commune). */
+/* Valeur + pastille de variation de la vitesse UL agregee : plus petite que la
+   valeur, ligne de base commune. Le chiffre garde sa largeur et la pastille ne
+   se coupe jamais : quand les deux ne tiennent plus sur une ligne (pourcentage
+   a quatre chiffres a la largeur minimale de fenetre), la pastille passe sous
+   le chiffre au lieu d'etre tronquee en « ▲ 1 5… ». */
 .stat-speed-line {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 0 7px;
   min-width: 0;
+}
+
+.stat-speed-line #stat-speed {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
-/* Le chiffre ne recule jamais : c'est la pastille qui cede la place, sinon un
-   pourcentage a quatre chiffres tronque la vitesse elle-meme. */
-.stat-speed-line #stat-speed {
-  flex: 0 0 auto;
-}
-
 .stat-delta {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);

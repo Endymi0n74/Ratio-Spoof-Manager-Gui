@@ -1046,8 +1046,14 @@ export class App {
     setStat('stat-download', dlVal, dlUnit);
 
     // Vitesse UL agregee : la somme des sessions, avec la meme pastille de
-    // variation que les cartes (moyenne des 5 mesures precedentes).
-    const totalSpeed = this.sessions.reduce((sum, s) => sum + (Number(s.current_upload_speed) || 0), 0);
+    // variation que les cartes (moyenne des 5 mesures precedentes). Seules les
+    // sessions en cours comptent : une session restauree garde sa derniere
+    // vitesse connue en memoire, et l'additionner affichait « 800 KB/s » avec
+    // zero session active.
+    const totalSpeed = this.sessions.reduce(
+      (sum, s) => sum + (s.status === 'running' ? (Number(s.current_upload_speed) || 0) : 0),
+      0,
+    );
     recordSpeed(this.totalSpeedHistory, totalSpeed);
     // Valeur et unite separees comme les autres cartes (« 18.4 » + « GB ») :
     // a cinq cartes, la place manque pour « 18.4 MB/s » en 22 px suivi de la
