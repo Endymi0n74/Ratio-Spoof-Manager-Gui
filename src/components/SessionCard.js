@@ -1,37 +1,69 @@
 import { SpeedChart } from './SpeedChart.js';
 import { escapeHtml, escapeAttr } from './escape.js';
 
-// Fenêtre de comparaison de la variation de vitesse : la derniere mesure est
+// Fenetre de comparaison de la variation de vitesse : la derniere mesure est
 // comparee a la moyenne des cinq precedentes. Se comparer au seul point
 // precedent faisait sauter la pastille de « +180 % » a « -70 % » d'un
 // rafraichissement a l'autre, alors que la vitesse reelle bougeait a peine.
 const DELTA_WINDOW = 5;
 
+// Le graphe garde 60 points : c'est aussi la borne des historiques de vitesse.
+const HISTORY_LIMIT = 60;
+
 /**
- * Variation relative (%) de la derniere mesure face aux `window` precedentes.
+ * Variation relative (%) de la derniere mesure face a la moyenne des
+ * `DELTA_WINDOW` precedentes.
  *
- * Rend `null` quand il n'y a pas de base comparable (une seule mesure, vitesse
- * de depart nulle) : mieux vaut ne rien afficher qu'un pourcentage invente.
- * Une chute a zero rend -100 %, c'est une information reelle.
+ * Rend `null` sans base comparable (une seule mesure, vitesse de depart nulle) :
+ * mieux vaut ne rien afficher qu'un pourcentage invente. Une chute a zero rend
+ * -100 %, c'est une information reelle.
  */
-export function speedVariation(samples, window = DELTA_WINDOW) {
+export function speedVariation(samples) {
   if (!Array.isArray(samples) || samples.length < 2) return null;
   const current = Number(samples[samples.length - 1]) || 0;
-  const past = samples.slice(Math.max(0, samples.length - 1 - window), samples.length - 1);
+  const past = samples.slice(-1 - DELTA_WINDOW, -1);
   const baseline = past.reduce((sum, value) => sum + (Number(value) || 0), 0) / past.length;
   if (!(baseline > 0)) return null;
-  const percent = ((current - baseline) / baseline) * 100;
-  if (!Number.isFinite(percent)) return null;
-  const direction = Math.abs(percent) < 1 ? 'flat' : percent > 0 ? 'up' : 'down';
-  return { percent, direction };
+  return ((current - baseline) / baseline) * 100;
 }
 
-/** Texte de la pastille : « ▲ 12 % », « ▼ 7 % », « = 0 % ». */
-export function formatSpeedVariation(variation) {
-  if (!variation) return '';
-  if (variation.direction === 'flat') return '= 0 %';
-  const arrow = variation.direction === 'up' ? '▲' : '▼';
-  return `${arrow} ${Math.round(Math.abs(variation.percent))} %`;
+/** Texte de la pastille : « ▲ 12 % », « ▼ 7 % ». Vide si l'arrondi est nul. */
+export function formatSpeedVariation(percent) {
+  const rounded = Math.round(Math.abs(percent || 0));
+  if (!rounded) return '';
+  return `${percent > 0 ? '▲' : '▼'} ${rounded} %`;
+}
+
+/**
+ * Peint une pastille de variation depuis un historique de vitesses : texte
+ * (« ▲ 12 % ») et sens dans la classe (`up` / `down`, absent si nul).
+ * Une seule implementation du sens, pour la carte comme pour la barre.
+ */
+export function paintSpeedVariation(el, samples, baseClass) {
+  if (!el) return;
+  const percent = speedVariation(samples);
+  el.textContent = formatSpeedVariation(percent);
+  el.className = baseClass + (percent > 0 ? ' up' : percent < 0 ? ' down' : '');
+}
+
+/** Ajoute une mesure a un historique de vitesse en le gardant borne. */
+export function recordSpeed(history, kbps) {
+  history.push(kbps || 0);
+  if (history.length > HISTORY_LIMIT) history.shift();
+}
+
+/** Vitesse eclatee en valeur + unite, pour les endroits qui stylent l'unite. */
+export function formatSpeedParts(kbps) {
+  const v = Number(kbps) || 0;
+  if (!Number.isFinite(v) || v <= 0) return { value: '—', unit: '' };
+  if (v >= 1000) return { value: (v / 1000).toFixed(1), unit: 'MB/s' };
+  return { value: v.toFixed(0), unit: 'KB/s' };
+}
+
+/** Vitesse lisible : « 1.5 MB/s », « 640 KB/s », « — » a l'arret. */
+function formatSpeed(kbps) {
+  const { value, unit } = formatSpeedParts(kbps);
+  return unit ? value + ' ' + unit : value;
 }
 
 export class SessionCard {
@@ -124,7 +156,7 @@ export class SessionCard {
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Vitesse UL</div>
-          <div class="session-metric-value success"><span class="session-metric-speed" data-stat="speed">${this.formatSpeed(uploadSpeed)}</span><span class="session-metric-delta" data-stat="speed-delta"></span></div>
+          <div class="session-metric-value success"><span class="session-metric-speed" data-stat="speed">${formatSpeed(uploadSpeed)}</span><span class="session-metric-delta" data-stat="speed-delta"></span></div>
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Ratio</div>
@@ -180,8 +212,7 @@ export class SessionCard {
   }
 
   pushSpeed(kbps) {
-    this.speedHistory.push(kbps || 0);
-    if (this.speedHistory.length > 60) this.speedHistory.shift();
+    recordSpeed(this.speedHistory, kbps);
     if (this.chart) {
       this.chart.data = this.speedHistory;
       this.chart.draw();
@@ -227,7 +258,7 @@ export class SessionCard {
     if (this._lastSpeed === null || Math.abs((this._lastSpeed || 0) - uploadSpeed) > 0.1) {
       this._lastSpeed = uploadSpeed;
       const speedEl = this.element.querySelector('[data-stat="speed"]');
-      if (speedEl) speedEl.textContent = this.formatSpeed(uploadSpeed);
+      if (speedEl) speedEl.textContent = formatSpeed(uploadSpeed);
       // L'historique alimente aussi la pastille de variation : il doit tourner
       // meme quand le graphe n'est pas encore visible (cartes creees avec
       // `lazyChart`), sinon la pastille resterait vide jusqu'au defilement.
@@ -257,14 +288,7 @@ export class SessionCard {
 
   /** Pastille de variation : recalculée à chaque changement de vitesse. */
   renderSpeedVariation() {
-    const el = this.element.querySelector('[data-stat="speed-delta"]');
-    if (!el) return;
-    const variation = speedVariation(this.speedHistory);
-    el.textContent = formatSpeedVariation(variation);
-    el.className = 'session-metric-delta' + (variation ? ' ' + variation.direction : '');
-    el.title = variation
-      ? `Variation sur les ${Math.min(DELTA_WINDOW, this.speedHistory.length - 1)} mesures precedentes`
-      : '';
+    paintSpeedVariation(this.element.querySelector('[data-stat="speed-delta"]'), this.speedHistory, 'session-metric-delta');
   }
 
   setSelected(isSelected) {
@@ -329,13 +353,6 @@ export class SessionCard {
     if (v >= 1024) return (v / 1024).toFixed(1) + ' GB';
     if (v >= 1) return v.toFixed(0) + ' MB';
     return (v * 1024).toFixed(0) + ' KB';
-  }
-
-  formatSpeed(kbps) {
-    const v = Number(kbps) || 0;
-    if (!Number.isFinite(v) || v <= 0) return '—';
-    if (v >= 1000) return (v / 1000).toFixed(1) + ' MB/s';
-    return v.toFixed(0) + ' KB/s';
   }
 
   formatTime(seconds) {

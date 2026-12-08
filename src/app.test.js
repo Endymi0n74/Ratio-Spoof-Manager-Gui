@@ -216,3 +216,81 @@ describe("echappement XSS", () => {
     expect(card.element.querySelector(".session-name")?.textContent).toContain(".torrent");
   });
 });
+
+// La barre de statistiques n'affichait qu'un cumul d'octets : la vitesse UL
+// agregee y est ajoutee avec la pastille de variation des cartes de session
+// (moyenne des 5 mesures precedentes), donc on verifie les deux ensemble :
+// la somme des sessions, et la tendance qui en decoule.
+describe("barre de statistiques : vitesse UL agregee", () => {
+  function session(id, speed) {
+    return {
+      id,
+      status: "running",
+      config: { client: "QB5310", port: 6881, torrent_path: `C:/torrents/${id}.torrent` },
+      total_uploaded_mb: 0,
+      total_downloaded_mb: 1,
+      ratio: 0,
+      progress_percent: 0,
+      elapsed_seconds: 0,
+      current_upload_speed: speed,
+    };
+  }
+
+  /** App rendue, sessions injectees, statistiques recalculees une fois. */
+  function statsFor(...sessions) {
+    document.body.innerHTML = '<div id="app"></div>';
+    localStorage.clear();
+    const app = new App();
+    app.render();
+    app.sessions = sessions;
+    app.updateStats();
+    return app;
+  }
+
+  // La carte separe la valeur de l'unite comme les autres statistiques.
+  const speedValue = () => document.getElementById("stat-speed").firstChild.textContent;
+  const speedUnit = () => document.getElementById("stat-speed").querySelector(".stat-unit")?.textContent;
+  const delta = () => document.getElementById("stat-speed-delta");
+
+  it("additionne la vitesse de toutes les sessions", () => {
+    statsFor(session("a", 600), session("b", 300));
+    expect(speedValue()).toBe("900");
+    expect(speedUnit()).toBe("KB/s");
+  });
+
+  it("ignore une vitesse absente au lieu de rendre NaN", () => {
+    const broken = session("a", 300);
+    delete broken.current_upload_speed;
+    statsFor(broken, session("b", 100));
+    expect(speedValue()).toBe("100");
+    expect(speedUnit()).toBe("KB/s");
+  });
+
+  it("reste vide sur la premiere mesure", () => {
+    statsFor(session("a", 500));
+    expect(delta().textContent).toBe("");
+    expect(delta().className).toBe("stat-delta");
+  });
+
+  it("affiche la hausse de la vitesse agregee", () => {
+    const app = statsFor(session("a", 600), session("b", 400));
+    app.sessions = [session("a", 900), session("b", 600)];
+    app.updateStats();
+
+    expect(speedValue()).toBe("1.5");
+    expect(speedUnit()).toBe("MB/s");
+    expect(delta().textContent).toBe("▲ 50 %");
+    expect(delta().classList.contains("up")).toBe(true);
+  });
+
+  it("affiche la baisse de la vitesse agregee", () => {
+    const app = statsFor(session("a", 1000));
+    app.sessions = [session("a", 500)];
+    app.updateStats();
+
+    expect(speedValue()).toBe("500");
+    expect(speedUnit()).toBe("KB/s");
+    expect(delta().textContent).toBe("▼ 50 %");
+    expect(delta().classList.contains("down")).toBe(true);
+  });
+});

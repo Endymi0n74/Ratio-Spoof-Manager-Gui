@@ -1,16 +1,16 @@
 // Variation de la vitesse d'upload en temps reel.
 //
 // Ce qui est verrouille ici :
-//   1. la variation compare la derniere mesure a la moyenne des precedentes, pas
-//      au seul point d'avant (sinon la pastille saute d'un rafraichissement a
-//      l'autre alors que la vitesse bouge a peine) ;
+//   1. la variation compare la derniere mesure a la moyenne des cinq
+//      precedentes, pas au seul point d'avant (sinon la pastille saute d'un
+//      rafraichissement a l'autre alors que la vitesse bouge a peine) ;
 //   2. aucune base comparable = aucune pastille (demarrage, vitesse nulle) :
 //      un pourcentage invente est pire qu'un vide ;
 //   3. une chute a zero rend -100 %, c'est une vraie information ;
 //   4. la carte affiche la pastille et la met a jour a chaque changement.
 
 import { describe, expect, it } from "vitest";
-import { SessionCard, speedVariation, formatSpeedVariation } from "./SessionCard.js";
+import { SessionCard, speedVariation, formatSpeedVariation, recordSpeed } from "./SessionCard.js";
 
 function sessionFixture(overrides = {}) {
   return {
@@ -46,40 +46,54 @@ describe("speedVariation", () => {
     expect(speedVariation([0, 0, 300])).toBeNull();
   });
 
-  it("calcule la variation face a la moyenne des mesures precedentes", () => {
+  it("compare a la moyenne des mesures precedentes", () => {
     // base = moyenne de [100, 100, 100, 100, 100] = 100 -> +50 %
-    expect(speedVariation([100, 100, 100, 100, 100, 150])).toMatchObject({ direction: "up" });
-    expect(speedVariation([100, 100, 100, 100, 100, 150]).percent).toBeCloseTo(50, 5);
+    expect(speedVariation([100, 100, 100, 100, 100, 150])).toBeCloseTo(50, 5);
     // base = moyenne de [200, 200] = 200 -> -50 %
-    expect(speedVariation([200, 200, 100]).percent).toBeCloseTo(-50, 5);
+    expect(speedVariation([200, 200, 100])).toBeCloseTo(-50, 5);
   });
 
-  it("ne regarde que la fenetre demandee, pas tout l'historique", () => {
-    const samples = [1000, 1000, 100, 100, 100, 100, 200];
-    // Fenetre 4 : base = 100 (les deux 1000 sont dehors) -> +100 %.
-    expect(speedVariation(samples, 4).percent).toBeCloseTo(100, 5);
-    // Fenetre 5 : base = moyenne de [1000, 100, 100, 100, 100] = 280 -> -28,6 %.
-    expect(speedVariation(samples, 5).percent).toBeCloseTo(-28.571, 2);
-    // Fenetre 6 : base = 400 -> -50 %.
-    expect(speedVariation(samples, 6).percent).toBeCloseTo(-50, 5);
-  });
-
-  it("marque une baisse sous 1 % comme stable", () => {
-    expect(speedVariation([1000, 1005]).direction).toBe("flat");
-    expect(speedVariation([1000, 1005]).percent).toBeCloseTo(0.5, 5);
+  it("ne regarde que les cinq mesures precedentes", () => {
+    const samples = [1000, 1000, 100, 100, 100, 100, 100, 200];
+    // Les deux 1000 sont hors fenetre : base = 100 -> +100 %.
+    expect(speedVariation(samples)).toBeCloseTo(100, 5);
   });
 
   it("rend -100 % quand la vitesse tombe a zero", () => {
-    expect(speedVariation([500, 400, 0])).toMatchObject({ percent: -100, direction: "down" });
+    expect(speedVariation([500, 400, 0])).toBeCloseTo(-100, 5);
   });
 });
 
 describe("formatSpeedVariation", () => {
   it("ecrit la tendance avec une fleche et un pourcentage arrondi", () => {
+    expect(formatSpeedVariation(12.4)).toBe("▲ 12 %");
+    expect(formatSpeedVariation(-7.6)).toBe("▼ 8 %");
+  });
+
+  it("reste vide sans variation mesurable", () => {
     expect(formatSpeedVariation(null)).toBe("");
-    expect(formatSpeedVariation({ percent: 12.4, direction: "up" })).toBe("▲ 12 %");
-    expect(formatSpeedVariation({ percent: -7.6, direction: "down" })).toBe("▼ 8 %");
-    expect(formatSpeedVariation({ percent: 0.2, direction: "flat" })).toBe("= 0 %");
+    expect(formatSpeedVariation(0)).toBe("");
+    // Sous le demi-pourcent, l'arrondi donne « 0 % » : rien a afficher.
+    expect(formatSpeedVariation(0.2)).toBe("");
+    expect(formatSpeedVariation(-0.4)).toBe("");
+  });
+});
+
+describe("recordSpeed", () => {
+  it("borne l'historique comme le graphe, en gardant les mesures recentes", () => {
+    const history = [];
+    for (let i = 1; i <= 70; i++) recordSpeed(history, i);
+
+    expect(history).toHaveLength(60);
+    expect(history[0]).toBe(11);
+    expect(history[history.length - 1]).toBe(70);
+  });
+
+  it("compte une vitesse absente comme zero", () => {
+    const history = [];
+    recordSpeed(history, undefined);
+
+    expect(history).toEqual([0]);
   });
 });
 

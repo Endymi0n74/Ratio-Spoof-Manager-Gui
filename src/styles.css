@@ -140,7 +140,7 @@ html, body {
 /* ===== Stats bar ===== */
 .stats-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
   padding: 14px 20px;
   flex-shrink: 0;
@@ -170,6 +170,36 @@ html, body {
 }
 
 .stat-value.success { color: var(--success); }
+
+/* Valeur + pastille de variation de la vitesse UL agregee : meme regle que sur
+   les cartes de session (plus petite que la valeur, ligne de base commune). */
+.stat-speed-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Le chiffre ne recule jamais : c'est la pastille qui cede la place, sinon un
+   pourcentage a quatre chiffres tronque la vitesse elle-meme. */
+.stat-speed-line #stat-speed {
+  flex: 0 0 auto;
+}
+
+.stat-delta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-delta.up { color: var(--success); }
+.stat-delta.down { color: var(--warning); }
 
 .stat-unit {
   font-size: 11px;
