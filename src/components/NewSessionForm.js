@@ -188,20 +188,36 @@ export class NewSessionForm {
     document.getElementById('btn-embedded')?.click();
   }
 
+  /// Code client effectif du formulaire : l'entrée libre « custom » vaut le
+  /// Peer ID saisi, les autres entrées valent leur code.
+  ///
+  /// Retourne `null` (après le toast) si « custom » est choisi sans Peer ID :
+  /// ni le preset ni la session ne doivent partir avec le mot « custom » ou une
+  /// valeur vide.
+  resolveSelectedClient() {
+    const selected = document.getElementById('field-client')?.value ?? '';
+    const client = selected === CUSTOM_CLIENT_ID
+      ? (document.getElementById('field-client-custom')?.value.trim() ?? '')
+      : selected;
+
+    // Un seul refus, partage par les deux appelants : la valeur vide (saisie
+    // libre vide, ou menu sans selection) ne doit partir ni dans un preset ni
+    // dans une session — le moteur la refuserait.
+    if (!client) { Toast.error('Veuillez saisir un ID client'); return null; }
+    return client;
+  }
+
   saveCurrentPreset() {
+    // Resolu avant la saisie du nom : sinon un Peer ID vide n'etait signale
+    // qu'apres coup, et le nom deja tape etait perdu. Meme resolution, et meme
+    // refus, que `launch()`.
+    const client = this.resolveSelectedClient();
+    if (!client) return;
+
     const raw = prompt('Nom du preset :');
     if (!raw) return;
     const name = String(raw).replace(/[<>&"']/g, '').trim().slice(0, 40);
     if (!name) { Toast.error('Nom de preset invalide'); return; }
-
-    // « custom » n'est pas un code client : c'est l'entree du menu qui ouvre la
-    // saisie libre. Enregistrer ce mot produisait un preset qui, une fois
-    // reapplique, affichait « ID personnalise... » avec un Peer ID vide.
-    const selectedClient = document.getElementById('field-client').value;
-    const client = selectedClient === CUSTOM_CLIENT_ID
-      ? (document.getElementById('field-client-custom')?.value.trim() || '')
-      : selectedClient;
-    if (!client) { Toast.error('Veuillez saisir un ID client'); return; }
 
     const preset = {
       id: 'custom_' + Date.now(),
@@ -233,15 +249,16 @@ export class NewSessionForm {
     if (preset.config.client) {
       const clientSelect = document.getElementById('field-client');
       const customInput = document.getElementById('field-client-custom');
-      const known = SUPPORTED_CLIENTS.find(c => c.id === preset.config.client);
-      if (known) {
-        clientSelect.value = preset.config.client;
-        customInput?.classList.add('hidden');
-      } else {
-        clientSelect.value = CUSTOM_CLIENT_ID;
-        customInput?.classList.remove('hidden');
-        customInput.value = preset.config.client || '';
-      }
+      // Un preset enregistre avant la correction porte le mot « custom » a la
+      // place du Peer ID : le reinjecter dans le champ libre ferait relancer la
+      // session avec `-c custom`. On rouvre la saisie libre, vide.
+      const saved = preset.config.client === CUSTOM_CLIENT_ID ? '' : preset.config.client;
+      const known = SUPPORTED_CLIENTS.find(c => c.id === saved);
+      clientSelect.value = known ? saved : CUSTOM_CLIENT_ID;
+      customInput?.classList.toggle('hidden', Boolean(known));
+      //Vide quand un client connu est selectionne : sinon un Peer ID d'un
+      //preset precedent resterait en reserve derriere le menu.
+      if (customInput) customInput.value = known ? '' : saved;
     }
 
     document.querySelectorAll('.preset-btn').forEach(btn => {
@@ -415,12 +432,9 @@ export class NewSessionForm {
       return;
     }
 
-    let clientValue = document.getElementById('field-client').value;
-    if (clientValue === CUSTOM_CLIENT_ID) {
-      const customVal = document.getElementById('field-client-custom')?.value.trim();
-      if (!customVal) { Toast.error('Veuillez saisir un ID client'); return; }
-      clientValue = customVal;
-    }
+    // Meme resolution que pour un preset : « custom » vaut le Peer ID saisi.
+    const clientValue = this.resolveSelectedClient();
+    if (!clientValue) return;
 
     const config = {
       torrent_path: this.torrentPath,
