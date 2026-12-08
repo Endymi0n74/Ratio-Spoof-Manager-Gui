@@ -14,6 +14,8 @@
     "engine:check": "node scripts/fetch-engine.mjs --check",
     "engine:update-lock": "node scripts/fetch-engine.mjs --update-lock",
     "engine:sync-lock": "node scripts/sync-lock.mjs",
+    "version:check": "node scripts/bump-version.mjs --check",
+    "version:set": "node scripts/bump-version.mjs --set",
     "test": "vitest run"
   },
   "devDependencies": {

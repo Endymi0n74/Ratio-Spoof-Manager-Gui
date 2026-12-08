@@ -41,6 +41,38 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
+      # Le numéro est recopié dans neuf fichiers (onze mentions) : une dérive
+      # entre eux a déjà failli passer inaperçue. Le tag est la référence ;
+      # l'échec doit survenir avant le build, pas après. Un tag antérieur au
+      # script (reconstruction via workflow_dispatch) retombe sur les trois
+      # fichiers vérifiés historiquement ; sur un push, l'absence du script est
+      # une erreur, pas un repli.
+      - name: Version du tag (neuf emplacements)
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path "scripts/bump-version.mjs") {
+            node scripts/bump-version.mjs --check --tag "$env:TAG"
+          } elseif ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            $version = $env:TAG.TrimStart("v")
+            $declared = (Get-Content package.json -Raw | ConvertFrom-Json).version
+            if ($declared -ne $version) {
+              throw "Version incohérente : tag $($env:TAG) mais package.json $declared"
+            }
+            $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            if ($tauri -ne $version) {
+              throw "Version incohérente : tag $($env:TAG) mais tauri.conf.json $tauri"
+            }
+            $cargo = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
+            if ($cargo -ne $version) {
+              throw "Version incohérente : tag $($env:TAG) mais Cargo.toml $cargo"
+            }
+            Write-Warning "réf antérieure au script : vérification limitée à package.json, tauri.conf.json et Cargo.toml"
+          } else {
+            throw "scripts/bump-version.mjs absent du tag $($env:TAG) : vérification des neuf emplacements impossible (fichier oublié au commit ?)"
+          }
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
@@ -98,21 +130,9 @@ jobs:
           $tag = $env:TAG
           $version = $tag.TrimStart("v")
 
-          # Le tag doit correspondre à la version déclarée, sinon l'archive porterait
-          # un numéro de version faux. Les trois fichiers portent la version :
-          # une dérive entre eux a déjà failli passer inaperçue.
-          $declared = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($declared -ne $version) {
-            throw "Version incohérente : tag $tag mais package.json $declared"
-          }
-          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          if ($tauri -ne $version) {
-            throw "Version incohérente : tag $tag mais tauri.conf.json $tauri"
-          }
-          $cargo = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
-          if ($cargo -ne $version) {
-            throw "Version incohérente : tag $tag mais Cargo.toml $cargo"
-          }
+          # La version du tag a déjà été vérifiée contre les onze mentions des
+          # neuf fichiers par l'étape « Version du tag » ; $version ne sert plus
+          # qu'aux noms d'assets.
 
           $name = "ratio-spoof-manager-v$version-windows-x64"
           $stage = "portable/$name"
