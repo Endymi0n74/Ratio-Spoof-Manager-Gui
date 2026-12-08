@@ -18,6 +18,20 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    watch: {
+      // Sous Windows, cargo reecrit ses binaires dans `src-tauri/target` et les
+      // caches locaux (`.tmp`, `.npm-cache`, `.appdata`, `.cache`) tournent
+      // pendant `tauri dev` ; le watcher de Vite tombe alors sur un EBUSY
+      // (`watch ... build_script_build.exe` ou un `lnk{...}.tmp`) et tue le
+      // serveur de dev, donc Tauri. Ce sont des artefacts, pas du frontend.
+      ignored: [
+        "**/src-tauri/**",
+        "**/.tmp/**",
+        "**/.npm-cache/**",
+        "**/.appdata/**",
+        "**/.cache/**",
+      ],
+    },
   },
   build: {
     // Exigé par tauri.conf.json (`frontendDist: ../dist`) et par
