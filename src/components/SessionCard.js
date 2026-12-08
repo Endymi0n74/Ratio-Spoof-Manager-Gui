@@ -1,6 +1,39 @@
 import { SpeedChart } from './SpeedChart.js';
 import { escapeHtml, escapeAttr } from './escape.js';
 
+// Fenêtre de comparaison de la variation de vitesse : la derniere mesure est
+// comparee a la moyenne des cinq precedentes. Se comparer au seul point
+// precedent faisait sauter la pastille de « +180 % » a « -70 % » d'un
+// rafraichissement a l'autre, alors que la vitesse reelle bougeait a peine.
+const DELTA_WINDOW = 5;
+
+/**
+ * Variation relative (%) de la derniere mesure face aux `window` precedentes.
+ *
+ * Rend `null` quand il n'y a pas de base comparable (une seule mesure, vitesse
+ * de depart nulle) : mieux vaut ne rien afficher qu'un pourcentage invente.
+ * Une chute a zero rend -100 %, c'est une information reelle.
+ */
+export function speedVariation(samples, window = DELTA_WINDOW) {
+  if (!Array.isArray(samples) || samples.length < 2) return null;
+  const current = Number(samples[samples.length - 1]) || 0;
+  const past = samples.slice(Math.max(0, samples.length - 1 - window), samples.length - 1);
+  const baseline = past.reduce((sum, value) => sum + (Number(value) || 0), 0) / past.length;
+  if (!(baseline > 0)) return null;
+  const percent = ((current - baseline) / baseline) * 100;
+  if (!Number.isFinite(percent)) return null;
+  const direction = Math.abs(percent) < 1 ? 'flat' : percent > 0 ? 'up' : 'down';
+  return { percent, direction };
+}
+
+/** Texte de la pastille : « ▲ 12 % », « ▼ 7 % », « = 0 % ». */
+export function formatSpeedVariation(variation) {
+  if (!variation) return '';
+  if (variation.direction === 'flat') return '= 0 %';
+  const arrow = variation.direction === 'up' ? '▲' : '▼';
+  return `${arrow} ${Math.round(Math.abs(variation.percent))} %`;
+}
+
 export class SessionCard {
   constructor(session, options) {
     this.session = session;
@@ -91,7 +124,7 @@ export class SessionCard {
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Vitesse UL</div>
-          <div class="session-metric-value success" data-stat="speed">${this.formatSpeed(uploadSpeed)}</div>
+          <div class="session-metric-value success"><span class="session-metric-speed" data-stat="speed">${this.formatSpeed(uploadSpeed)}</span><span class="session-metric-delta" data-stat="speed-delta"></span></div>
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Ratio</div>
@@ -195,9 +228,12 @@ export class SessionCard {
       this._lastSpeed = uploadSpeed;
       const speedEl = this.element.querySelector('[data-stat="speed"]');
       if (speedEl) speedEl.textContent = this.formatSpeed(uploadSpeed);
-      if (this._isVisible || this.chart) {
-        this.pushSpeed(uploadSpeed);
-      }
+      // L'historique alimente aussi la pastille de variation : il doit tourner
+      // meme quand le graphe n'est pas encore visible (cartes creees avec
+      // `lazyChart`), sinon la pastille resterait vide jusqu'au defilement.
+      // `pushSpeed` ne dessine que si le graphe existe deja.
+      this.pushSpeed(uploadSpeed);
+      this.renderSpeedVariation();
     }
 
     if (this._lastRatio !== ratio) {
@@ -217,6 +253,18 @@ export class SessionCard {
       const timeEl = this.element.querySelector('[data-stat="time"]');
       if (timeEl) timeEl.textContent = this.formatTime(elapsed);
     }
+  }
+
+  /** Pastille de variation : recalculée à chaque changement de vitesse. */
+  renderSpeedVariation() {
+    const el = this.element.querySelector('[data-stat="speed-delta"]');
+    if (!el) return;
+    const variation = speedVariation(this.speedHistory);
+    el.textContent = formatSpeedVariation(variation);
+    el.className = 'session-metric-delta' + (variation ? ' ' + variation.direction : '');
+    el.title = variation
+      ? `Variation sur les ${Math.min(DELTA_WINDOW, this.speedHistory.length - 1)} mesures precedentes`
+      : '';
   }
 
   setSelected(isSelected) {

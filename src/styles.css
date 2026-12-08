@@ -553,6 +553,41 @@ html, body {
 
 .session-metric-value.success { color: var(--success); }
 
+/* Ligne « vitesse + pastille » : la pastille ne doit jamais renvoyer la valeur
+   a la ligne ni decaler la colonne quand elle apparait. D'ou l'alignement sur
+   une ligne de base commune et la largeur reservee ci-dessous. */
+.session-metric-value.success {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.session-metric-speed {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pastille de variation (▲/▼ + pourcentage) : plus petite que le chiffre,
+   alignee sur sa ligne de base. Sa largeur est reservee en permanence : quand
+   elle passe de vide a « ▲ 12 % », rien d'autre ne bouge. */
+.session-metric-delta {
+  flex: 0 0 auto;
+  width: 52px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.session-metric-delta.up { color: var(--success); }
+.session-metric-delta.down { color: var(--warning); }
+
 .session-progress {
   height: 3px;
   background: var(--bg-primary);
