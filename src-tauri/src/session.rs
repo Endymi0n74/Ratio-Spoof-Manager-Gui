@@ -80,11 +80,9 @@ pub struct SessionView {
     pub status: SessionStatus,
     pub created_at: DateTime<Local>,
     pub last_update: DateTime<Local>,
-    pub last_announce: Option<DateTime<Local>>,
     pub total_uploaded_mb: f64,
     pub total_downloaded_mb: f64,
     pub current_upload_speed: f64,
-    pub current_download_speed: f64,
     pub ratio: f64,
     pub logs: Vec<LogEntry>,
     pub progress_percent: f64,
@@ -594,11 +592,9 @@ fn to_view_limited(state: &SessionState, now: DateTime<Local>, log_limit: usize)
         status: state.status.clone(),
         created_at: state.created_at,
         last_update: state.last_update,
-        last_announce: state.last_announce,
         total_uploaded_mb: total_uploaded,
         total_downloaded_mb: total_downloaded,
         current_upload_speed: state.current_upload_speed,
-        current_download_speed: state.current_download_speed,
         ratio,
         logs,
         progress_percent: progress,
@@ -912,11 +908,9 @@ mod tests {
         s.config.ul_speed = "5mbps".to_string(); // 5120 KiB/s demandes
         s.config.dl_speed = "2mbps".to_string(); // 2048 KiB/s demandes
         update_stats_from_log(&mut s, &parse_log_line("Upload Speed: 300.00KiB/s"));
-        update_stats_from_log(&mut s, &parse_log_line("Download Speed: 1.00MiB/s"));
 
         let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
         assert!((view.current_upload_speed - 300.0).abs() < 1e-6, "{}", view.current_upload_speed);
-        assert!((view.current_download_speed - 1024.0).abs() < 1e-6, "{}", view.current_download_speed);
     }
 
     /// Une consigne reimprimee avec une autre valeur doit se voir d'une vue a
