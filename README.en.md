@@ -68,6 +68,7 @@ Prerequisites: [Node.js](https://nodejs.org/) 20 LTS (22 supported), [Rust](http
 ```bash
 npm ci                    # frontend dependencies (reproducible; `npm install` may float)
 npm run engine:fetch      # download the Go engine (SHA-256 verified)
+npm run engine:sync-lock -- --tag=vX.Y.Z --dry-run   # lock bump: tag + 5 checksums from SHA256SUMS (--dry-run = preview)
 npm run tauri:dev         # run the app in development mode
 
 npm run build             # build the frontend (dist/)
@@ -79,7 +80,7 @@ npm run tauri:build       # production build (installer + portable)
 
 Both suites run in CI on every push: `cargo test` for the backend, `npm test` for the frontend (which actually instantiates the app and checks that the DOM gets filled). The frontend test is what stops a startup exception — which blanks the UI with no error message — from ever reaching a release.
 
-The engine lockfile (`engine.lock.json`) pins the sidecar's version and checksum; `npm run engine:check` verifies the downloaded binary matches.
+The engine lockfile (`engine.lock.json`) pins the sidecar's version and checksum; `npm run engine:check` verifies the downloaded binary matches. To move to another version, `npm run engine:sync-lock -- --tag=vX.Y.Z` writes the tag **and** the five checksums from the release's `SHA256SUMS` (nothing is copied by hand, so a checksum cannot end up under the wrong asset), and `--dry-run` shows the changes without touching the file. Tag and checksums must be written together: `engine:fetch` cross-checks the lock against `SHA256SUMS` and rejects any mismatch.
 
 `npm test` requires the sidecar: one of its tests runs the real binary (`-h`) and **fails** if the UI offers a client code the pinned engine does not embed, or if the binary is missing — the guard that prevents offering qBittorrent 5.3.1 without an engine that knows it.
 

@@ -68,6 +68,7 @@ Prérequis : [Node.js](https://nodejs.org/) 20 LTS (22 supporté), [Rust](https:
 ```bash
 npm ci                    # dépendances frontend (reproductible ; `npm install` peut faire flotter)
 npm run engine:fetch      # télécharge le moteur Go (empreinte SHA-256 vérifiée)
+npm run engine:sync-lock -- --tag=vX.Y.Z --dry-run   # bump du lock : tag + 5 empreintes depuis le SHA256SUMS (--dry-run = simulation)
 npm run tauri:dev         # application en mode développement
 
 npm run build             # build du frontend (dist/)
@@ -79,7 +80,7 @@ npm run tauri:build       # build de production (installateur + portable)
 
 Les deux suites sont exécutées par la CI à chaque push : `cargo test` pour le backend, `npm test` pour le frontend (qui instancie réellement l'application et vérifie que le DOM se remplit). Le test frontend est ce qui empêche qu'une exception au démarrage — qui vide l'interface sans message — arrive en production.
 
-Le lockfile du moteur (`engine.lock.json`) épinglage la version et l'empreinte du sidecar ; `npm run engine:check` vérifie que le binaire téléchargé correspond bien.
+Le lockfile du moteur (`engine.lock.json`) épingle la version et l'empreinte du sidecar ; `npm run engine:check` vérifie que le binaire téléchargé correspond bien. Pour changer de version, `npm run engine:sync-lock -- --tag=vX.Y.Z` écrit le tag **et** les cinq empreintes à partir du `SHA256SUMS` de la release (rien à recopier à la main : une empreinte ne peut pas atterrir sous le mauvais asset), et `--dry-run` affiche les changements sans toucher au fichier. Le tag et les empreintes doivent être écrits ensemble : `engine:fetch` recroise le lock avec le `SHA256SUMS` et refuse un écart.
 
 `npm test` exige le sidecar : un de ses tests exécute le vrai binaire (`-h`) et **échoue** si l'interface propose un code client que le moteur épinglé n'embarque pas, ou si le binaire est absent — c'est le garde-fou qui empêche de reproduire l'option qBittorrent 5.3.1 sans le moteur qui la connaît.
 
