@@ -56,7 +56,7 @@ En paquet portable, la même annonce apparaît : accepter lance l'installateur N
 1. Lancez l'application.
 2. Glissez-déposez un fichier `.torrent` (ou parcourez pour en choisir un).
 3. Réglez le téléchargement (ex. `100%`), l'upload (ex. `50%`), les vitesses DL/UL (un nombre, puis `kbps` ou `mbps`) et le port.
-4. Choisissez le client (ou un Peer ID personnalisé).
+4. Choisissez le client — qBittorrent 4.0.3 ou 4.3.3 — ou un Peer ID personnalisé.
 5. Cliquez **Lancer la session** — la session apparaît avec ses logs et son graphique en direct.
 
 Un guide illustré complet est fourni dans [GUIDE.html](GUIDE.html) (ouvre-le dans n'importe quel navigateur).
@@ -71,7 +71,7 @@ npm run engine:fetch      # télécharge le moteur Go (empreinte SHA-256 vérifi
 npm run tauri:dev         # application en mode développement
 
 npm run build             # build du frontend (dist/)
-npm test                  # tests du frontend (vitest + jsdom)
+npm test                  # tests du frontend (vitest + jsdom ; exige le sidecar ci-dessus)
 cd src-tauri && cargo test --lib   # tests du backend Rust
 cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
 npm run tauri:build       # build de production (installateur + portable)
@@ -80,6 +80,8 @@ npm run tauri:build       # build de production (installateur + portable)
 Les deux suites sont exécutées par la CI à chaque push : `cargo test` pour le backend, `npm test` pour le frontend (qui instancie réellement l'application et vérifie que le DOM se remplit). Le test frontend est ce qui empêche qu'une exception au démarrage — qui vide l'interface sans message — arrive en production.
 
 Le lockfile du moteur (`engine.lock.json`) épinglage la version et l'empreinte du sidecar ; `npm run engine:check` vérifie que le binaire téléchargé correspond bien.
+
+`npm test` exige le sidecar : un de ses tests exécute le vrai binaire (`-h`) et **échoue** si l'interface propose un code client que le moteur épinglé n'embarque pas, ou si le binaire est absent — c'est le garde-fou qui empêche de reproduire l'option qBittorrent 5.3.1 sans le moteur qui la connaît.
 
 ## Moteur & sidecar
 

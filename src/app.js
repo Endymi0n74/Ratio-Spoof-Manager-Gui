@@ -6,6 +6,8 @@ import { SessionCard } from './components/SessionCard.js';
 import { LogPanel } from './components/LogPanel.js';
 import { Toast } from './components/Toast.js';
 import { SpeedChart } from './components/SpeedChart.js';
+// Menu « Client par defaut » : memes codes que le formulaire, source unique.
+import { clientOptionsHtml, resolveClientId } from './clients.js';
 
 const ICONS = {
   upload: `<svg width='16' height='16' viewBox='0 0 24 24' fill='none'><path fill-rule='evenodd' clip-rule='evenodd' d='M11.3636 3.36358C11.7151 3.01211 12.2849 3.01211 12.6364 3.36358L17.0808 7.80802C17.4323 8.1595 17.4323 8.72934 17.0808 9.08082C16.7293 9.43229 16.1595 9.43229 15.808 9.08082L12.9 6.17277V14.6666C12.9 15.1637 12.497 15.5666 12 15.5666C11.5029 15.5666 11.1 15.1637 11.1 14.6666V6.17277L8.19193 9.08082C7.84046 9.43229 7.27061 9.43229 6.91914 9.08082C6.56766 8.72934 6.56766 8.1595 6.91914 7.80802L11.3636 3.36358Z' fill='currentColor'/></svg>`,
@@ -392,8 +394,7 @@ export class App {
               <div class='form-group'>
                 <label class='form-label' for='setting-client'>Client par defaut</label>
                 <select class='form-select' id='setting-client'>
-                  <option value='qbit-4.0.3'>qBittorrent 4.0.3</option>
-                  <option value='qbit-4.3.3'>qBittorrent 4.3.3</option>
+                  ${clientOptionsHtml({ selected: this.settings?.default_client })}
                 </select>
               </div>
               <div class='form-row'>
@@ -628,7 +629,9 @@ export class App {
     });
     saveBtn?.addEventListener('click', async () => {
       const portRaw = (document.getElementById('setting-port')?.value ?? '').trim();
-      const client = document.getElementById('setting-client')?.value;
+      // `resolveClientId` : une selection vide (reglage herite d'un client
+      // retire, menu sans correspondance) ne doit jamais etre persistee.
+      const client = resolveClientId(document.getElementById('setting-client')?.value);
       const pollingRaw = (document.getElementById('setting-polling')?.value ?? '').trim();
       const ratioRaw = (document.getElementById('setting-ratio-target')?.value ?? '').trim();
       // Validation explicite avant envoi : les replis silencieux (`|| 8999`)
@@ -674,7 +677,10 @@ export class App {
     const restartSwitch = document.getElementById('auto-restart-switch');
     const presetsList = document.getElementById('custom-presets-list');
     if (portEl && this.settings?.default_port) portEl.value = this.settings.default_port;
-    if (clientEl && this.settings?.default_client) clientEl.value = this.settings.default_client;
+    // Un client retire des menus (ex. qBittorrent 5.3.1 tant que le sidecar ne
+    // l'embarque pas) ne doit pas laisser une selection vide : on retombe sur
+    // le client par defaut, qui est aussi ce qu'enregistrera « Enregistrer ».
+    if (clientEl) clientEl.value = resolveClientId(this.settings?.default_client);
     if (pollingEl && this.settings?.polling_interval_sec) pollingEl.value = this.settings.polling_interval_sec;
     if (ratioEl && this.settings?.ratio_target) ratioEl.value = this.settings.ratio_target;
     if (restartSwitch) restartSwitch.classList.toggle('active', this.autoRestartEnabled);

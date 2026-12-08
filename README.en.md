@@ -56,7 +56,7 @@ The portable package gets the same prompt: accepting launches the NSIS installer
 1. Launch the app.
 2. Drag & drop a `.torrent` file (or browse to pick one).
 3. Set the download (e.g. `100%`), the upload (e.g. `50%`), the DL/UL speeds (a number, then `kbps` or `mbps`) and the port.
-4. Pick the client (or a custom Peer ID).
+4. Pick the client — qBittorrent 4.0.3 or 4.3.3 — or a custom Peer ID.
 5. Click **Start session** — the session appears with its live logs and chart.
 
 A complete illustrated guide ships as [GUIDE.html](GUIDE.html) (open it in any browser).
@@ -71,7 +71,7 @@ npm run engine:fetch      # download the Go engine (SHA-256 verified)
 npm run tauri:dev         # run the app in development mode
 
 npm run build             # build the frontend (dist/)
-npm test                  # frontend tests (vitest + jsdom)
+npm test                  # frontend tests (vitest + jsdom; requires the sidecar above)
 cd src-tauri && cargo test --lib   # backend Rust tests
 cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
 npm run tauri:build       # production build (installer + portable)
@@ -80,6 +80,8 @@ npm run tauri:build       # production build (installer + portable)
 Both suites run in CI on every push: `cargo test` for the backend, `npm test` for the frontend (which actually instantiates the app and checks that the DOM gets filled). The frontend test is what stops a startup exception — which blanks the UI with no error message — from ever reaching a release.
 
 The engine lockfile (`engine.lock.json`) pins the sidecar's version and checksum; `npm run engine:check` verifies the downloaded binary matches.
+
+`npm test` requires the sidecar: one of its tests runs the real binary (`-h`) and **fails** if the UI offers a client code the pinned engine does not embed, or if the binary is missing — the guard that prevents offering qBittorrent 5.3.1 without an engine that knows it.
 
 ## Engine & sidecar
 

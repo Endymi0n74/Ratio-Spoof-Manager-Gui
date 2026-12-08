@@ -1,13 +1,9 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { Toast } from './Toast.js';
 import { escapeHtml, escapeAttr } from './escape.js';
-
-// Seuls les clients supportes par le backend ratio-spoof
-const SUPPORTED_CLIENTS = [
-  { id: 'qbit-4.0.3', name: 'qBittorrent 4.0.3' },
-  { id: 'qbit-4.3.3', name: 'qBittorrent 4.3.3' },
-  { id: 'custom',     name: 'ID personnalise...' },
-];
+// Liste et balises des menus : une seule source pour le formulaire et les
+// Parametres (voir `src/clients.js`).
+import { SUPPORTED_CLIENTS, CUSTOM_CLIENT_ID, clientOptionsHtml } from '../clients.js';
 
 export class NewSessionForm {
   constructor(container, options) {
@@ -27,9 +23,10 @@ export class NewSessionForm {
   }
 
   render() {
-    const clientOptions = SUPPORTED_CLIENTS.map(c =>
-      `<option value="${c.id}" ${this.settings?.default_client === c.id ? 'selected' : ''}>${c.name}</option>`
-    ).join('');
+    const clientOptions = clientOptionsHtml({
+      selected: this.settings?.default_client,
+      includeCustom: true,
+    });
 
     this.container.innerHTML = `
       <div class="presets-bar" id="presets-bar"></div>
@@ -168,8 +165,8 @@ export class NewSessionForm {
 
     document.getElementById('field-client')?.addEventListener('change', (e) => {
       const customInput = document.getElementById('field-client-custom');
-      customInput?.classList.toggle('hidden', e.target.value !== 'custom');
-      if (e.target.value === 'custom') customInput?.focus();
+      customInput?.classList.toggle('hidden', e.target.value !== CUSTOM_CLIENT_ID);
+      if (e.target.value === CUSTOM_CLIENT_ID) customInput?.focus();
     });
 
     document.getElementById('btn-embedded')?.addEventListener('click', () => {
@@ -197,6 +194,15 @@ export class NewSessionForm {
     const name = String(raw).replace(/[<>&"']/g, '').trim().slice(0, 40);
     if (!name) { Toast.error('Nom de preset invalide'); return; }
 
+    // « custom » n'est pas un code client : c'est l'entree du menu qui ouvre la
+    // saisie libre. Enregistrer ce mot produisait un preset qui, une fois
+    // reapplique, affichait « ID personnalise... » avec un Peer ID vide.
+    const selectedClient = document.getElementById('field-client').value;
+    const client = selectedClient === CUSTOM_CLIENT_ID
+      ? (document.getElementById('field-client-custom')?.value.trim() || '')
+      : selectedClient;
+    if (!client) { Toast.error('Veuillez saisir un ID client'); return; }
+
     const preset = {
       id: 'custom_' + Date.now(),
       name,
@@ -207,7 +213,7 @@ export class NewSessionForm {
         uploaded: document.getElementById('field-ul').value,
         ul_speed: this.readSpeedField('ul-speed') || '',
         port: document.getElementById('field-port').value,
-        client: document.getElementById('field-client').value,
+        client,
       }
     };
 
@@ -228,11 +234,11 @@ export class NewSessionForm {
       const clientSelect = document.getElementById('field-client');
       const customInput = document.getElementById('field-client-custom');
       const known = SUPPORTED_CLIENTS.find(c => c.id === preset.config.client);
-      if (known && known.id !== 'custom') {
+      if (known) {
         clientSelect.value = preset.config.client;
         customInput?.classList.add('hidden');
       } else {
-        clientSelect.value = 'custom';
+        clientSelect.value = CUSTOM_CLIENT_ID;
         customInput?.classList.remove('hidden');
         customInput.value = preset.config.client || '';
       }
@@ -410,7 +416,7 @@ export class NewSessionForm {
     }
 
     let clientValue = document.getElementById('field-client').value;
-    if (clientValue === 'custom') {
+    if (clientValue === CUSTOM_CLIENT_ID) {
       const customVal = document.getElementById('field-client-custom')?.value.trim();
       if (!customVal) { Toast.error('Veuillez saisir un ID client'); return; }
       clientValue = customVal;
