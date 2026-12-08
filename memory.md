@@ -1,6 +1,7 @@
 # Memory — Ratio Spoof Manager (Tauri)
 
 - **Chemin :** `D:\Codex\ratio-spoof-manager-tauri` — **seul périmètre de travail** (ne rien écrire ailleurs, cf. § Points ouverts)
+- **Contrainte de périmètre (08/12/2026) :** `D:\Codex\ratio-spoof-manager-tauri` est le **seul dépôt** ; la copie ouverte par Freebuff sous `C:\Users\endymion\.config\freebuff-desktop\local-projects\…` **n'en est pas un** (ni commits ni binaires de référence) ; `TMP`, `TEMP` et les caches restent dans le dépôt (`.tmp/`, `.npm-cache/`, `.appdata/`) — règle complète dans [`AGENTS.md`](AGENTS.md).
 - **Version :** 2.0.12 (`package.json`, `src-tauri/tauri.conf.json`)
 - **Quoi :** GUI desktop (**Tauri 2 + Rust + HTML/CSS/JS/Vite**) pour `ratio-spoof`, le spoofeur de ratio Real-Debrid. Rewrite de l'interface Tkinter d'origine (GUI Python historique, dont le `CHANGELOG.md` est archivé dans le dépôt moteur).
 - **Doc principale :** [`README.md`](README.md)

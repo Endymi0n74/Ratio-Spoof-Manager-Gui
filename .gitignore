@@ -50,3 +50,7 @@ coverage/
 # Misc
 .cache/
 .temp/
+# Caches des outils, confinés au dépôt (cf. AGENTS.md)
+.tmp/
+.npm-cache/
+.appdata/
