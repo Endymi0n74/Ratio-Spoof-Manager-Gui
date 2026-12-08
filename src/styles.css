@@ -171,36 +171,6 @@ html, body {
 
 .stat-value.success { color: var(--success); }
 
-/* Valeur + pastille de variation de la vitesse UL agregee : plus petite que la
-   valeur, ligne de base commune. Le chiffre garde sa largeur et la pastille ne
-   se coupe jamais : quand les deux ne tiennent plus sur une ligne (pourcentage
-   a quatre chiffres a la largeur minimale de fenetre), la pastille passe sous
-   le chiffre au lieu d'etre tronquee en « ▲ 1 5… ». */
-.stat-speed-line {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 7px;
-  min-width: 0;
-}
-
-.stat-speed-line #stat-speed {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.stat-delta {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-delta.up { color: var(--success); }
-.stat-delta.down { color: var(--warning); }
-
 .stat-unit {
   font-size: 11px;
   font-weight: 500;
@@ -600,23 +570,6 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* Pastille de variation (▲/▼ + pourcentage) : plus petite que le chiffre,
-   alignee sur sa ligne de base. Sa largeur est reservee en permanence : quand
-   elle passe de vide a « ▲ 12 % », rien d'autre ne bouge. */
-.session-metric-delta {
-  flex: 0 0 auto;
-  width: 52px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.session-metric-delta.up { color: var(--success); }
-.session-metric-delta.down { color: var(--warning); }
 
 .session-progress {
   height: 3px;

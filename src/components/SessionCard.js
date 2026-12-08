@@ -1,56 +1,8 @@
 import { SpeedChart } from './SpeedChart.js';
 import { escapeHtml, escapeAttr } from './escape.js';
 
-// Fenetre de comparaison de la variation de vitesse : la derniere mesure est
-// comparee a la moyenne des cinq precedentes. Se comparer au seul point
-// precedent faisait sauter la pastille de « +180 % » a « -70 % » d'un
-// rafraichissement a l'autre, alors que la vitesse reelle bougeait a peine.
-const DELTA_WINDOW = 5;
-
-// Le graphe garde 60 points : c'est aussi la borne des historiques de vitesse.
+// Le graphe garde 60 points : c'est la borne de l'historique de vitesse.
 const HISTORY_LIMIT = 60;
-
-/**
- * Variation relative (%) de la derniere mesure face a la moyenne des
- * `DELTA_WINDOW` precedentes.
- *
- * Rend `null` sans base comparable (une seule mesure, vitesse de depart nulle) :
- * mieux vaut ne rien afficher qu'un pourcentage invente. Une chute a zero rend
- * -100 %, c'est une information reelle.
- */
-export function speedVariation(samples) {
-  if (!Array.isArray(samples) || samples.length < 2) return null;
-  const current = Number(samples[samples.length - 1]) || 0;
-  const past = samples.slice(-1 - DELTA_WINDOW, -1);
-  const baseline = past.reduce((sum, value) => sum + (Number(value) || 0), 0) / past.length;
-  if (!(baseline > 0)) return null;
-  return ((current - baseline) / baseline) * 100;
-}
-
-/** Texte de la pastille : « ▲ 12 % », « ▼ 7 % ». Vide si l'arrondi est nul. */
-export function formatSpeedVariation(percent) {
-  const rounded = Math.round(Math.abs(percent || 0));
-  if (!rounded) return '';
-  return `${percent > 0 ? '▲' : '▼'} ${rounded} %`;
-}
-
-/**
- * Peint une pastille de variation depuis un historique de vitesses : texte
- * (« ▲ 12 % ») et sens dans la classe (`up` / `down`, absent si nul).
- * Une seule implementation du sens, pour la carte comme pour la barre.
- */
-export function paintSpeedVariation(el, samples, baseClass) {
-  if (!el) return;
-  const percent = speedVariation(samples);
-  el.textContent = formatSpeedVariation(percent);
-  el.className = baseClass + (percent > 0 ? ' up' : percent < 0 ? ' down' : '');
-}
-
-/** Ajoute une mesure a un historique de vitesse en le gardant borne. */
-export function recordSpeed(history, kbps) {
-  history.push(kbps || 0);
-  if (history.length > HISTORY_LIMIT) history.shift();
-}
 
 /** Vitesse eclatee en valeur + unite, pour les endroits qui stylent l'unite. */
 export function formatSpeedParts(kbps) {
@@ -117,7 +69,7 @@ export class SessionCard {
     const chartContainer = root?.querySelector('.session-chart');
     if (chartContainer && !this.chart) {
       this.chart = new SpeedChart(chartContainer, { height: 50, color: '#22c55e' });
-      this.pushSpeed(s.current_upload_speed ?? s.upload_speed ?? s.speed ?? 0);
+      this.pushSpeed(Number(s.current_upload_speed ?? s.upload_speed ?? s.speed ?? 0) || 0);
     }
   }
 
@@ -156,7 +108,7 @@ export class SessionCard {
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Vitesse UL</div>
-          <div class="session-metric-value success"><span class="session-metric-speed" data-stat="speed">${formatSpeed(uploadSpeed)}</span><span class="session-metric-delta" data-stat="speed-delta"></span></div>
+          <div class="session-metric-value success" data-stat="speed">${formatSpeed(uploadSpeed)}</div>
         </div>
         <div class="session-metric">
           <div class="session-metric-label">Ratio</div>
@@ -212,7 +164,8 @@ export class SessionCard {
   }
 
   pushSpeed(kbps) {
-    recordSpeed(this.speedHistory, kbps);
+    this.speedHistory.push(kbps || 0);
+    if (this.speedHistory.length > HISTORY_LIMIT) this.speedHistory.shift();
     if (this.chart) {
       this.chart.data = this.speedHistory;
       this.chart.draw();
@@ -259,12 +212,10 @@ export class SessionCard {
       this._lastSpeed = uploadSpeed;
       const speedEl = this.element.querySelector('[data-stat="speed"]');
       if (speedEl) speedEl.textContent = formatSpeed(uploadSpeed);
-      // L'historique alimente aussi la pastille de variation : il doit tourner
-      // meme quand le graphe n'est pas encore visible (cartes creees avec
-      // `lazyChart`), sinon la pastille resterait vide jusqu'au defilement.
-      // `pushSpeed` ne dessine que si le graphe existe deja.
+      // L'historique doit tourner meme quand le graphe n'est pas encore visible
+      // (cartes creees avec `lazyChart`) ; `pushSpeed` ne dessine que s'il
+      // existe deja.
       this.pushSpeed(uploadSpeed);
-      this.renderSpeedVariation();
     }
 
     if (this._lastRatio !== ratio) {
@@ -286,10 +237,6 @@ export class SessionCard {
     }
   }
 
-  /** Pastille de variation : recalculée à chaque changement de vitesse. */
-  renderSpeedVariation() {
-    paintSpeedVariation(this.element.querySelector('[data-stat="speed-delta"]'), this.speedHistory, 'session-metric-delta');
-  }
 
   setSelected(isSelected) {
     this.isSelected = isSelected;

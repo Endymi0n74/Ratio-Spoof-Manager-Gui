@@ -218,9 +218,8 @@ describe("echappement XSS", () => {
 });
 
 // La barre de statistiques n'affichait qu'un cumul d'octets : la vitesse UL
-// agregee y est ajoutee avec la pastille de variation des cartes de session
-// (moyenne des 5 mesures precedentes), donc on verifie les deux ensemble :
-// la somme des sessions, et la tendance qui en decoule.
+// agregee y est ajoutee. C'est une consigne, donc sans pastille de variation :
+// on verifie la somme des sessions en cours et sa mise en forme.
 describe("barre de statistiques : vitesse UL agregee", () => {
   function session(id, speed) {
     return {
@@ -250,7 +249,6 @@ describe("barre de statistiques : vitesse UL agregee", () => {
   // La carte separe la valeur de l'unite comme les autres statistiques.
   const speedValue = () => document.getElementById("stat-speed").firstChild.textContent;
   const speedUnit = () => document.getElementById("stat-speed").querySelector(".stat-unit")?.textContent;
-  const delta = () => document.getElementById("stat-speed-delta");
 
   it("additionne la vitesse de toutes les sessions", () => {
     statsFor(session("a", 600), session("b", 300));
@@ -277,11 +275,10 @@ describe("barre de statistiques : vitesse UL agregee", () => {
     expect(speedValue()).toBe("600");
     expect(speedUnit()).toBe("KB/s");
 
-    // Plus aucune session en cours : plus de vitesse, plus de pastille.
+    // Plus aucune session en cours : plus de vitesse.
     statsFor({ ...session("a", 800), status: "stopped" });
     expect(speedValue()).toBe("—");
     expect(speedUnit()).toBeUndefined();
-    expect(delta().textContent).toBe("");
   });
 
   it("le graphe global suit la meme regle que la carte", () => {
@@ -295,31 +292,9 @@ describe("barre de statistiques : vitesse UL agregee", () => {
     expect(push).toHaveBeenCalledWith(600);
   });
 
-  it("reste vide sur la premiere mesure", () => {
-    statsFor(session("a", 500));
-    expect(delta().textContent).toBe("");
-    expect(delta().className).toBe("stat-delta");
-  });
-
-  it("affiche la hausse de la vitesse agregee", () => {
-    const app = statsFor(session("a", 600), session("b", 400));
-    app.sessions = [session("a", 900), session("b", 600)];
-    app.updateStats();
-
+  it("passe en MB/s au-dela de 1000 KB/s", () => {
+    statsFor(session("a", 600), session("b", 900));
     expect(speedValue()).toBe("1.5");
     expect(speedUnit()).toBe("MB/s");
-    expect(delta().textContent).toBe("▲ 50 %");
-    expect(delta().classList.contains("up")).toBe(true);
-  });
-
-  it("affiche la baisse de la vitesse agregee", () => {
-    const app = statsFor(session("a", 1000));
-    app.sessions = [session("a", 500)];
-    app.updateStats();
-
-    expect(speedValue()).toBe("500");
-    expect(speedUnit()).toBe("KB/s");
-    expect(delta().textContent).toBe("▼ 50 %");
-    expect(delta().classList.contains("down")).toBe(true);
   });
 });

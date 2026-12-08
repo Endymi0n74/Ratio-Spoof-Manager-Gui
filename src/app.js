@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { NewSessionForm } from './components/NewSessionForm.js';
-import { SessionCard, formatSpeedParts, paintSpeedVariation, recordSpeed } from './components/SessionCard.js';
+import { SessionCard, formatSpeedParts } from './components/SessionCard.js';
 import { LogPanel } from './components/LogPanel.js';
 import { Toast } from './components/Toast.js';
 import { SpeedChart } from './components/SpeedChart.js';
@@ -74,9 +74,7 @@ export class App {
     this.ratioAlerts = new Set();
     this.miniMode = false;
     this.globalChart = null;
-    // Vitesses UL agregees successives : meme source de calcul que la pastille
-    // des cartes de session (moyenne des 5 mesures precedentes).
-    this.totalSpeedHistory = [];
+
     this.sessionCards = new Map();
     this.logPanel = null;
     this.newSessionForm = null;
@@ -332,7 +330,7 @@ export class App {
         </div>
         <div class='stat-card'>
           <div class='stat-label'>Vitesse UL</div>
-          <div class='stat-value success stat-speed-line'><span id='stat-speed'>—</span><span class='stat-delta' id='stat-speed-delta'></span></div>
+          <div class='stat-value success'><span id='stat-speed'>—</span></div>
         </div>
         <div class='stat-card'>
           <div class='stat-label'>Download total</div>
@@ -1055,16 +1053,11 @@ export class App {
     setStat('stat-upload', upVal, upUnit);
     setStat('stat-download', dlVal, dlUnit);
 
-    // Vitesse UL agregee, avec la meme pastille de variation que les cartes
-    // (moyenne des 5 mesures precedentes).
-    const totalSpeed = this.totalUploadSpeed();
-    recordSpeed(this.totalSpeedHistory, totalSpeed);
+    // Vitesse UL agregee : une consigne, donc sans pastille de variation.
     // Valeur et unite separees comme les autres cartes (« 18.4 » + « GB ») :
-    // a cinq cartes, la place manque pour « 18.4 MB/s » en 22 px suivi de la
-    // pastille.
-    const { value, unit } = formatSpeedParts(totalSpeed);
+    // a cinq cartes, la place manque pour « 18.4 MB/s » en 22 px.
+    const { value, unit } = formatSpeedParts(this.totalUploadSpeed());
     setStat('stat-speed', value, unit);
-    paintSpeedVariation(document.getElementById('stat-speed-delta'), this.totalSpeedHistory, 'stat-delta');
     const ratioEl = document.getElementById('stat-ratio');
     if (ratioEl) ratioEl.textContent = avgRatio;
   }
