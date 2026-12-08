@@ -10,6 +10,12 @@ use crate::process::{force_kill, request_graceful_stop, ProcessHandle, STOP_GRAC
 
 // Limite de logs en mémoire par session (rotation)
 const MAX_LOGS_PER_SESSION: usize = 200;
+
+/// Fenetre minimale entre deux annonces pour en deduire une vitesse. Les
+/// annonces arrivent toutes les ~30 s : une fenetre plus courte (rafale de
+/// re-annonces) n'est pas une mesure et donnerait un pic artificiel ; elle est
+/// reportee a la progression suivante.
+const MIN_ANNOUNCE_WINDOW_SECS: f64 = 5.0;
 // Nombre de logs renvoyés par l'API (pas besoin de tout cloner)
 const API_LOG_LIMIT: usize = 50;
 
@@ -30,6 +36,15 @@ pub struct SessionState {
     pub id: String,
     pub config: SessionConfig,
     pub status: SessionStatus,
+    /// D'ou vient `current_*_speed` (voir `SpeedSource`). Interne : absent de
+    /// l'API.
+    #[serde(skip)]
+    pub speed_source: SpeedSource,
+    /// Instant et totaux de la derniere mesure aboutie : base de la vitesse
+    /// deduite du trafic (voir `update_stats_from_log`). Interne : absent de
+    /// l'API.
+    #[serde(skip)]
+    pub speed_reference: Option<(DateTime<Local>, f64, f64)>,
     pub created_at: DateTime<Local>,
     pub last_update: DateTime<Local>,
     pub last_announce: Option<DateTime<Local>>,
@@ -52,6 +67,22 @@ pub enum SessionStatus {
     Stopping,
     Stopped,
     Error(String),
+}
+
+/// Origine de la vitesse courante, par confiance croissante.
+///
+/// Le bloc « Upload Speed: … » que le moteur imprime chaque seconde ne repete
+/// que la consigne configuree : il ne doit pas ecraser une vitesse deduite du
+/// trafic, sinon la vitesse affichee est constante et sa variation aussi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpeedSource {
+    /// Aucune mesure encore : la config sert de repli.
+    #[default]
+    None,
+    /// Bloc par seconde du moteur (sa consigne).
+    Header,
+    /// Ecart des totaux entre deux annonces (trafic reel).
+    Announce,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +159,8 @@ impl SessionManager {
             created_at: now,
             last_update: now,
             last_announce: None,
+            speed_source: SpeedSource::None,
+            speed_reference: None,
             total_uploaded_mb: 0.0,
             total_downloaded_mb: 0.0,
             current_upload_speed: 0.0,
@@ -563,24 +596,34 @@ fn to_view_limited(state: &SessionState, now: DateTime<Local>, log_limit: usize)
     let mut ratio = state.ratio;
     let progress = state.progress_percent;
 
-    // Fallback temporel si la session tourne : estimation par la vitesse
-    // configurée (l'engine l'applique en octets/seconde, cf. input.go).
+    // Session en cours : la vitesse vient de l'etat — ecart des annonces, sinon
+    // bloc du moteur, sinon consigne (voir `SpeedSource`). La config ne sert
+    // que de repli tant qu'aucune mesure n'est arrivee.
     if state.status == SessionStatus::Running {
+        if state.speed_source == SpeedSource::None {
+            if let Ok(ul_bps) = parse_speed_config(&state.config.ul_speed) {
+                upload_speed = ul_bps / 1024.0;
+            }
+            if let Ok(dl_bps) = parse_speed_config(&state.config.dl_speed) {
+                download_speed = dl_bps / 1024.0;
+            }
+        }
+
+        // Totaux : entre deux annonces (toutes les ~30 s), on complete avec la
+        // consigne — l'engine l'applique en octets/seconde (cf. input.go). Cet
+        // estimateur reste sur la consigne : l'extrapoler avec une vitesse
+        // deduite du trafic gonflerait le total apres un pic.
         if let Ok(ul_bps) = parse_speed_config(&state.config.ul_speed) {
-            let elapsed_secs = elapsed as f64;
-            let estimated = ul_bps * elapsed_secs / (1024.0 * 1024.0);
+            let estimated = ul_bps * elapsed as f64 / (1024.0 * 1024.0);
             if total_uploaded < estimated {
                 total_uploaded = estimated;
             }
-            upload_speed = ul_bps / 1024.0;
         }
         if let Ok(dl_bps) = parse_speed_config(&state.config.dl_speed) {
-            let elapsed_secs = elapsed as f64;
-            let estimated = dl_bps * elapsed_secs / (1024.0 * 1024.0);
+            let estimated = dl_bps * elapsed as f64 / (1024.0 * 1024.0);
             if total_downloaded < estimated {
                 total_downloaded = estimated;
             }
-            download_speed = dl_bps / 1024.0;
         }
         if total_downloaded > 0.0 {
             ratio = (total_uploaded / total_downloaded).min(999.9);
@@ -664,6 +707,10 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
     // Totaux : la ligne d'annonce fait foi, on ne garde que les valeurs
     // croissantes (chaque annonce repart de l'état cumulé du tracker).
     if msg_lower.contains("downloaded:") {
+        // Totaux avant cette ligne. Le moteur reimprime son bloc d'annonces a
+        // chaque seconde avec les memes valeurs : seule une progression de
+        // total est un evenement.
+        let before = (state.total_uploaded_mb, state.total_downloaded_mb);
         state.last_announce = Some(now);
         if let Some(bytes) = parse_size_after(&msg_lower, "downloaded:") {
             let total_mb = bytes / (1024.0 * 1024.0);
@@ -683,20 +730,61 @@ fn update_stats_from_log(state: &mut SessionState, log: &LogEntry) {
         if state.total_downloaded_mb > 0.0 {
             state.ratio = (state.total_uploaded_mb / state.total_downloaded_mb).min(999.9);
         }
+
+        // Vitesse deduite du trafic : ecart des totaux depuis la derniere
+        // mesure, ramene en KiB/s. Seule une progression est un evenement (le
+        // bloc est reimprime chaque seconde avec les memes totaux), et la
+        // reference n'avance qu'apres une mesure aboutie : une fenetre trop
+        // courte n'est pas consommee, la progression suivante mesure donc
+        // l'ecart cumule. Faire avancer la reference sur une rafale
+        // repousserait la fenetre a chaque annonce, sans jamais mesurer.
+        if state.total_uploaded_mb > before.0 || state.total_downloaded_mb > before.1 {
+            match state.speed_reference {
+                Some((at, prev_uploaded, prev_downloaded)) => {
+                    let seconds = now.signed_duration_since(at).num_milliseconds() as f64 / 1000.0;
+                    if seconds >= MIN_ANNOUNCE_WINDOW_SECS {
+                        state.current_upload_speed =
+                            traffic_speed(prev_uploaded, state.total_uploaded_mb, seconds);
+                        state.current_download_speed =
+                            traffic_speed(prev_downloaded, state.total_downloaded_mb, seconds);
+                        state.speed_source = SpeedSource::Announce;
+                        state.speed_reference =
+                            Some((now, state.total_uploaded_mb, state.total_downloaded_mb));
+                    }
+                }
+                None => {
+                    state.speed_reference =
+                        Some((now, state.total_uploaded_mb, state.total_downloaded_mb))
+                }
+            }
+        }
     }
 
     // Vitesses (valeur déjà par seconde) ; l'affichage attend des kB/s
     // (binaires : le KB/s affiché est un KiB/s, comme partout dans l'interface).
-    if msg_lower.contains("download speed:") {
-        if let Some(bps) = parse_speed_after(&msg_lower, "download speed:") {
-            state.current_download_speed = bps / 1024.0;
+    // Ce bloc ne repete que la consigne : une vitesse deduite des annonces, qui
+    // reflete le trafic, garde la priorite.
+    if state.speed_source != SpeedSource::Announce {
+        if msg_lower.contains("download speed:") {
+            if let Some(bps) = parse_speed_after(&msg_lower, "download speed:") {
+                state.current_download_speed = bps / 1024.0;
+                state.speed_source = SpeedSource::Header;
+            }
+        }
+        if msg_lower.contains("upload speed:") {
+            if let Some(bps) = parse_speed_after(&msg_lower, "upload speed:") {
+                state.current_upload_speed = bps / 1024.0;
+                state.speed_source = SpeedSource::Header;
+            }
         }
     }
-    if msg_lower.contains("upload speed:") {
-        if let Some(bps) = parse_speed_after(&msg_lower, "upload speed:") {
-            state.current_upload_speed = bps / 1024.0;
-        }
-    }
+}
+
+/// Debit en KiB/s entre deux totaux (Mo) separes de `seconds`. Aucun octet
+/// echange sur la fenetre rend 0 : c'est un debit nul, pas une absence de
+/// mesure.
+fn traffic_speed(previous_mb: f64, current_mb: f64, seconds: f64) -> f64 {
+    (current_mb - previous_mb) * 1024.0 / seconds
 }
 
 /// Convertit la saisie utilisateur en **octets par seconde**, la convention du
@@ -836,6 +924,8 @@ mod tests {
             created_at: now,
             last_update: now,
             last_announce: None,
+            speed_source: SpeedSource::None,
+            speed_reference: None,
             total_uploaded_mb: 0.0,
             total_downloaded_mb: 0.0,
             current_upload_speed: 0.0,
@@ -898,6 +988,152 @@ mod tests {
         assert!((s.current_download_speed - 2048.0).abs() < 1e-6, "{}", s.current_download_speed);
         assert!((s.current_upload_speed - 512.0).abs() < 1e-6, "{}", s.current_upload_speed);
         assert_eq!(s.total_downloaded_mb, 0.0, "l'en-tête ne doit pas faire office de total");
+    }
+
+    /// La vue expose la vitesse que le moteur rapporte, pas celle demandee dans
+    /// la config. Avant, la config ecrasait la mesure a chaque lecture :
+    /// l'interface affichait toujours la meme vitesse et la pastille de variation
+    /// restait vide, quel que soit le trafic reel.
+    #[test]
+    fn engine_reported_speed_wins_over_configured_speed() {
+        let mut s = session_with_id("s1");
+        s.config.ul_speed = "5mbps".to_string(); // 5120 KiB/s demandes
+        s.config.dl_speed = "2mbps".to_string(); // 2048 KiB/s demandes
+        update_stats_from_log(&mut s, &parse_log_line("Upload Speed: 300.00KiB/s"));
+        update_stats_from_log(&mut s, &parse_log_line("Download Speed: 1.00MiB/s"));
+
+        let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
+        assert!((view.current_upload_speed - 300.0).abs() < 1e-6, "{}", view.current_upload_speed);
+        assert!((view.current_download_speed - 1024.0).abs() < 1e-6, "{}", view.current_download_speed);
+    }
+
+    /// Une variation de trafic doit se voir d'une vue a l'autre : c'est ce que
+    /// compare la pastille.
+    #[test]
+    fn reported_speed_changes_reach_the_view() {
+        let mut s = session_with_id("s1");
+        s.config.ul_speed = "5mbps".to_string();
+        let mut seen = Vec::new();
+        for reported in ["400.00KiB/s", "400.00KiB/s", "900.00KiB/s"] {
+            update_stats_from_log(&mut s, &parse_log_line(&format!("Upload Speed: {reported}")));
+            seen.push(to_view_limited(&s, Local::now(), API_LOG_LIMIT).current_upload_speed);
+        }
+
+        assert_eq!(seen, vec![400.0, 400.0, 900.0]);
+    }
+
+    /// Le bloc par seconde ne repete que la consigne : c'est l'ecart des totaux
+    /// entre deux annonces qui refletera le trafic, et donc la pastille de
+    /// variation de l'interface.
+    #[test]
+    fn announce_deltas_give_a_traffic_speed() {
+        let mut s = session_with_id("s1");
+        s.config.ul_speed = "800kbps".to_string();
+        s.total_uploaded_mb = 100.0;
+        s.total_downloaded_mb = 400.0;
+        s.speed_reference = Some((Local::now() - chrono::Duration::milliseconds(30_000), 100.0, 400.0));
+
+        update_stats_from_log(
+            &mut s,
+            &parse_log_line("#2 downloaded: 520.00MiB(4.00%) | left: 0B | uploaded: 130.00MiB | announced"),
+        );
+
+        // 30 MiB en 30 s = 1024 KiB/s, et non les 800 KiB/s de la consigne.
+        assert_eq!(s.speed_source, SpeedSource::Announce);
+        assert!((s.current_upload_speed - 1024.0).abs() < 1.0, "{}", s.current_upload_speed);
+        let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
+        assert!((view.current_upload_speed - 1024.0).abs() < 1.0, "{}", view.current_upload_speed);
+    }
+
+    /// Le bloc par seconde arrive apres l'annonce : il ne doit pas ramener la
+    /// vitesse a la consigne, sinon la variation redevient nulle.
+    #[test]
+    fn header_speed_does_not_override_a_traffic_speed() {
+        let mut s = session_with_id("s1");
+        s.total_uploaded_mb = 100.0;
+        s.speed_reference = Some((Local::now() - chrono::Duration::milliseconds(30_000), 100.0, 0.0));
+        update_stats_from_log(
+            &mut s,
+            &parse_log_line("#2 downloaded: 0B(0.00%) | left: 0B | uploaded: 130.00MiB | announced"),
+        );
+
+        update_stats_from_log(&mut s, &parse_log_line("Upload Speed: 800.00KiB/s"));
+
+        assert!((s.current_upload_speed - 1024.0).abs() < 1.0, "{}", s.current_upload_speed);
+    }
+
+    /// Une fenetre trop courte (rafale de re-annonces) n'est pas une mesure — et
+    /// surtout elle ne consomme pas la reference : sinon chaque annonce d'une
+    /// rafale repousserait la fenetre et aucune vitesse ne serait jamais
+    /// mesuree. La progression suivante couvre alors l'ecart cumule.
+    #[test]
+    fn short_window_defers_the_measurement_to_the_next_progress() {
+        let mut s = session_with_id("s1");
+        s.total_uploaded_mb = 100.0;
+        let at = Local::now() - chrono::Duration::milliseconds(200);
+        s.speed_reference = Some((at, 100.0, 0.0));
+
+        update_stats_from_log(
+            &mut s,
+            &parse_log_line("#2 downloaded: 0B(0.00%) | left: 0B | uploaded: 130.00MiB | announced"),
+        );
+
+        assert_eq!(s.speed_source, SpeedSource::None);
+        assert_eq!(s.current_upload_speed, 0.0);
+        let (kept_at, kept_uploaded, _) = s.speed_reference.expect("la reference doit rester en place");
+        assert_eq!(kept_at, at, "la reference ne doit pas avancer sur une fenetre trop courte");
+        assert_eq!(kept_uploaded, 100.0, "la reference garde le total de depart");
+    }
+
+    /// Le moteur reimprime son bloc d'annonces chaque seconde avec les memes
+    /// totaux : ces repetitions ne doivent pas faire glisser la vitesse vers
+    /// zero a mesure que la fenetre s'allonge.
+    #[test]
+    fn repeated_announce_block_does_not_drift_the_speed() {
+        let mut s = session_with_id("s1");
+        s.speed_reference = Some((Local::now() - chrono::Duration::milliseconds(30_000), 100.0, 400.0));
+        let line = parse_log_line("#2 downloaded: 520.00MiB(4.00%) | left: 0B | uploaded: 130.00MiB | announced");
+        update_stats_from_log(&mut s, &line);
+        let derived = s.current_upload_speed;
+
+        // Les trois lignes du bloc, reimprimees.
+        for _ in 0..3 {
+            update_stats_from_log(&mut s, &line);
+        }
+
+        assert!((derived - 1024.0).abs() < 1.0, "{}", derived);
+        assert_eq!(s.current_upload_speed, derived);
+    }
+
+    #[test]
+    fn traffic_speed_converts_a_delta_over_the_window_to_kib_per_second() {
+        assert_eq!(traffic_speed(100.0, 130.0, 30.0), 1024.0);
+        assert_eq!(traffic_speed(100.0, 100.0, 30.0), 0.0, "un palier est un debit nul");
+    }
+
+    /// Une mesure a zero est une mesure : le trafic est nul, ce n'est pas une
+    /// absence de mesure. La replacer par la vitesse configuree ferait afficher
+    /// une vitesse qui n'existe pas.
+    #[test]
+    fn measured_zero_is_not_replaced_by_configured_speed() {
+        let mut s = session_with_id("s1");
+        s.config.ul_speed = "5mbps".to_string();
+        update_stats_from_log(&mut s, &parse_log_line("Upload Speed: 0.00KiB/s"));
+
+        let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
+        assert_eq!(view.current_upload_speed, 0.0);
+    }
+
+    /// Tant que le moteur n'a rien rapporte, la config sert de repli (demarrage).
+    #[test]
+    fn configured_speed_is_the_fallback_before_any_measure() {
+        let mut s = session_with_id("s1");
+        s.config.ul_speed = "800kbps".to_string();
+        s.config.dl_speed = "2mbps".to_string();
+
+        let view = to_view_limited(&s, Local::now(), API_LOG_LIMIT);
+        assert!((view.current_upload_speed - 800.0).abs() < 1e-6, "{}", view.current_upload_speed);
+        assert!((view.current_download_speed - 2048.0).abs() < 1e-6, "{}", view.current_download_speed);
     }
 
     /// L'estimateur de secours parle désormais octets/seconde, convention du
