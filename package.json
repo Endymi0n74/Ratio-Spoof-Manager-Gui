@@ -13,6 +13,7 @@
     "engine:fetch": "node scripts/fetch-engine.mjs",
     "engine:check": "node scripts/fetch-engine.mjs --check",
     "engine:update-lock": "node scripts/fetch-engine.mjs --update-lock",
+    "engine:sync-lock": "node scripts/sync-lock.mjs",
     "test": "vitest run"
   },
   "devDependencies": {
