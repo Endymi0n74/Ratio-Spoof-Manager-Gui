@@ -18,7 +18,7 @@
 | `src-tauri/binaries/` | Sidecar Go **téléchargé** (`ratio-spoof-<target-triple>[.exe]`), **non versionné** (seul `.gitkeep` est suivi) |
 | `scripts/fetch-engine.mjs` + `engine.lock.json` | Récupération du sidecar depuis la release du dépôt moteur (tag + SHA-256 épinglés) |
 | `scripts/make-updater-manifest.mjs` | Génère `latest.json` (manifeste de l'auto-updater) à partir des artefacts signés du bundle NSIS |
-| `scripts/bump-version.mjs` | Écrit et vérifie le numéro de version aux neuf emplacements suivis ; `npm run version:check` / `version:set -- X.Y.Z`, appelé par `release.yml` avant le build |
+| `scripts/bump-version.mjs` | Écrit et vérifie le numéro de version aux neuf emplacements suivis ; `npm run version:check` / `version:set -- X.Y.Z`, appelé par `release.yml` avant le build et par `ci.yml` à chaque push sur master et à chaque pull request (depuis `3d06b6a`) |
 | `.cache/` | Outils et sauvegardes locaux, **ignoré par Git** (Go portable utilisé pour le dépôt moteur) |
 
 ## Dépôt
