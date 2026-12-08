@@ -32,7 +32,10 @@ export default defineConfig({
       jsdom: { url: "http://localhost:1420/" },
     },
     setupFiles: ["./src/test-setup.js"],
-    include: ["src/**/*.test.js"],
+    // `scripts/` : les scripts de build (sync-lock, etc.) se testent en lancant
+    // un vrai processus Node, pas dans le DOM simule — voir
+    // `scripts/sync-lock.test.js`, qui declare `@vitest-environment node`.
+    include: ["src/**/*.test.js", "scripts/**/*.test.js"],
     // Le rapport doit rester lisible dans les logs de la CI.
     reporter: "verbose",
   },

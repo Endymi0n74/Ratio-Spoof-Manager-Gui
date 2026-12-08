@@ -17,7 +17,7 @@
  * `npm run engine:update-lock -- --target=<triple> --force` (doit être un no-op)
  * et `npm run engine:check`.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,13 +34,14 @@ Options :
   --dry-run      Affiche les changements sans écrire le fichier
   --lock=<path>  Lock à réécrire (défaut : engine.lock.json) ; utile pour tester
   --sums=<path>  Lit un SHA256SUMS local au lieu de le télécharger (hors ligne)
+  --allow-downgrade  Autorise un tag plus ancien que celui du lock
   -h, --help     Affiche cette aide
 
 Après écriture, par cible : engine:fetch --force, engine:update-lock --force, engine:check.
 `;
 
 function parseArgs(argv) {
-  const opts = { tag: null, dryRun: false, lock: DEFAULT_LOCK, sums: null };
+  const opts = { tag: null, dryRun: false, lock: DEFAULT_LOCK, sums: null, allowDowngrade: false };
   for (const arg of argv) {
     if (arg === "-h" || arg === "--help") {
       process.stdout.write(HELP);
@@ -49,6 +50,7 @@ function parseArgs(argv) {
     else if (arg.startsWith("--tag=")) opts.tag = arg.slice("--tag=".length);
     else if (arg.startsWith("--lock=")) opts.lock = resolve(arg.slice("--lock=".length));
     else if (arg.startsWith("--sums=")) opts.sums = resolve(arg.slice("--sums=".length));
+    else if (arg === "--allow-downgrade") opts.allowDowngrade = true;
     else {
       process.stderr.write(`Option inconnue : ${arg}\n\n${HELP}`);
       process.exit(2);
@@ -93,6 +95,20 @@ async function fetchText(url) {
   throw lastError;
 }
 
+/** Compare deux tuples `[majeur, mineur, correctif]` : -1, 0 ou 1. */
+function compareVersions(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+/** `vX.Y.Z` → [X, Y, Z], ou `null` si le tag n'est pas de cette forme. */
+function versionTuple(tag) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(tag);
+  return match ? match.slice(1).map(Number) : null;
+}
+
 /** `<sha>  <nom>` ou `<sha> *<nom>` (mode binaire de sha256sum) → Map nom → sha. */
 function parseSums(text) {
   const sums = new Map();
@@ -119,6 +135,17 @@ async function main() {
   const tag = (opts.tag ?? lock.tag).trim();
   if (!/^[A-Za-z0-9._-]+$/.test(tag)) throw new Error(`Tag invalide : « ${tag} »`);
 
+  // Une faute de frappe sur --tag épinglerait une release plus ancienne sans
+  // rien signaler (elle a un SHA256SUMS valide, donc tout le reste passerait).
+  const from = versionTuple(lock.tag);
+  const to = versionTuple(tag);
+  if (from && to && compareVersions(to, from) < 0 && !opts.allowDowngrade) {
+    throw new Error(
+      `Rétrogradation refusée : ${lock.tag} → ${tag}\n` +
+        `  Le tag demandé est plus ancien que celui du lock. Relancez avec --allow-downgrade si c'est voulu.`,
+    );
+  }
+
   const sumsName = lock.checksumsAsset || "SHA256SUMS";
   let sumsText;
   if (opts.sums) {
@@ -129,6 +156,7 @@ async function main() {
     process.stdout.write(`↓ ${sumsName} (${lock.repository} ${tag})\n`);
     sumsText = await fetchText(url);
   }
+  if (opts.sums) process.stdout.write(`  ${sumsName} local : ${opts.sums}\n`);
   const sums = parseSums(sumsText);
   if (sums.size === 0) throw new Error(`${sumsName} ne contient aucune empreinte lisible.`);
 
@@ -161,7 +189,9 @@ async function main() {
   }
 
   if (tagChanges) process.stdout.write(`  tag : ${lock.tag} → ${tag}\n`);
-  for (const c of changes) process.stdout.write(`  ${c.triple}\n    ${c.before}\n → ${c.after}\n`);
+  for (const c of changes) {
+    process.stdout.write(`  ${c.triple}\n    avant : ${c.before ?? "(absent)"}\n    après : ${c.after}\n`);
+  }
 
   if (opts.dryRun) {
     process.stdout.write(`--dry-run : rien écrit (${changes.length} empreinte(s) à changer)\n`);
@@ -173,7 +203,15 @@ async function main() {
   // Même fin de ligne que le fichier lu : sinon un lock en CRLF serait réécrit
   // en LF, avec un diff de toutes les lignes à la clé.
   const eol = original.includes("\r\n") ? "\r\n" : "\n";
-  writeFileSync(opts.lock, JSON.stringify(lock, null, 2).replace(/\n/g, eol) + eol);
+  // Écriture atomique : un lock tronqué par une interruption casserait le build
+  // (le fichier est lu par fetch-engine et par les hooks Tauri).
+  const tmpPath = `${opts.lock}.tmp-${process.pid}`;
+  try {
+    writeFileSync(tmpPath, JSON.stringify(lock, null, 2).replace(/\n/g, eol) + eol);
+    renameSync(tmpPath, opts.lock);
+  } finally {
+    rmSync(tmpPath, { force: true });
+  }
   process.stdout.write(
     `✓ ${opts.lock} : tag ${tag}, ${changes.length} empreinte(s) mise(s) à jour\n` +
       `  Ensuite, par cible : engine:fetch --force, engine:update-lock --force, engine:check\n`,
