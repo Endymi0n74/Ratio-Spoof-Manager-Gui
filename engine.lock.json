@@ -1,28 +1,28 @@
 {
-  "$comment": "Épinglage du sidecar. Le dépôt moteur (repository) est la source de vérité : ce dépôt ne versionne ni ses sources ni un binaire. Pour changer de version : mettre à jour tag, puis réinstaller chaque cible (node scripts/fetch-engine.mjs --target=<triple> --force) et ré-épingler l'empreinte (--update-lock).",
+  "$comment": "Épinglage du sidecar. Le dépôt moteur (repository) est la source de vérité : ce dépôt ne versionne ni ses sources ni un binaire. Pour changer de version : `npm run engine:sync-lock -- --tag=vX.Y.Z` écrit le tag et les cinq empreintes depuis le SHA256SUMS de la release, puis `npm run engine:fetch -- --target=<triple> --force` installe le binaire de la cible. Bumper le tag seul fait échouer `engine:fetch` sur « Divergence lock vs SHA256SUMS ».",
   "repository": "Endymi0n74/ratio-spoof",
-  "tag": "v1.9.1",
+  "tag": "v1.10.0",
   "checksumsAsset": "SHA256SUMS",
   "assets": {
     "x86_64-pc-windows-msvc": {
       "name": "ratio-spoof-x86_64-pc-windows-msvc.exe",
-      "sha256": "7c44d54106eed570d1ecb09cb3e7fcdfbbf9e1c28f27cce25d8cda818e234928"
+      "sha256": "faf7a474146652686c978a2a4d5ef46a1c1af5d13dd237a68120664666802d0e"
     },
     "x86_64-unknown-linux-gnu": {
       "name": "ratio-spoof-x86_64-unknown-linux-gnu",
-      "sha256": "2e9405d1e40d007ba8262d7bb647ad1ff0127cae2097677e98d60085823fb779"
+      "sha256": "08f43af9d8d7c2485f05a5faf4be7c37eef461c05809cf6a6b208b7c593cb69e"
     },
     "aarch64-unknown-linux-gnu": {
       "name": "ratio-spoof-aarch64-unknown-linux-gnu",
-      "sha256": "067b6c8b0ced247276a52100f817f86e9f6686b85489a1a9983112a8f020a5c4"
+      "sha256": "8cc7cc5bdc893e25a9fa7fbcf2be3dd3c8cf89afad67e8f661432f2e2655548e"
     },
     "x86_64-apple-darwin": {
       "name": "ratio-spoof-x86_64-apple-darwin",
-      "sha256": "e9e63db14e5ae3a72841e792ce09108f330cf42f75c6e579bee8a945b4583f1f"
+      "sha256": "6b321d061daae2264706e0cd9f6d99f3060747682ac32dcb35340b4a9d9aca98"
     },
     "aarch64-apple-darwin": {
       "name": "ratio-spoof-aarch64-apple-darwin",
-      "sha256": "978485f501946e96acc45d0afaec5af8f0a0adc39cdeec5a34f145268873cd11"
+      "sha256": "0cde92daa558117f561fe5dbf18a5ef6aed4172654aa3946d26212b0aa20ed08"
     }
   }
 }

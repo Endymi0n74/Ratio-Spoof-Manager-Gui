@@ -92,7 +92,7 @@ export class NewSessionForm {
           <select class="form-select" id="field-client">
             ${clientOptions}
           </select>
-          <input type="text" class="form-input hidden mt-3" id="field-client-custom" placeholder="Peer ID (ex: QB4650)">
+          <input type="text" class="form-input hidden mt-3" id="field-client-custom" placeholder="Code client (ex: qbit-4.3.3)">
         </div>
       </div>
 
@@ -188,10 +188,10 @@ export class NewSessionForm {
     document.getElementById('btn-embedded')?.click();
   }
 
-  /// Code client effectif du formulaire : l'entrée libre « custom » vaut le
-  /// Peer ID saisi, les autres entrées valent leur code.
+  /// Code client effectif du formulaire : l'entrée libre « custom » vaut la
+  /// saisie (`.trim()`), les autres entrées valent leur code.
   ///
-  /// Retourne `null` (après le toast) si « custom » est choisi sans Peer ID :
+  /// Retourne `null` (après le toast) si « custom » est choisi sans code :
   /// ni le preset ni la session ne doivent partir avec le mot « custom » ou une
   /// valeur vide.
   resolveSelectedClient() {
@@ -208,7 +208,7 @@ export class NewSessionForm {
   }
 
   saveCurrentPreset() {
-    // Resolu avant la saisie du nom : sinon un Peer ID vide n'etait signale
+    // Resolu avant la saisie du nom : sinon un code vide n'etait signale
     // qu'apres coup, et le nom deja tape etait perdu. Meme resolution, et meme
     // refus, que `launch()`.
     const client = this.resolveSelectedClient();
@@ -250,13 +250,13 @@ export class NewSessionForm {
       const clientSelect = document.getElementById('field-client');
       const customInput = document.getElementById('field-client-custom');
       // Un preset enregistre avant la correction porte le mot « custom » a la
-      // place du Peer ID : le reinjecter dans le champ libre ferait relancer la
+      // place du code : le reinjecter dans le champ libre ferait relancer la
       // session avec `-c custom`. On rouvre la saisie libre, vide.
       const saved = preset.config.client === CUSTOM_CLIENT_ID ? '' : preset.config.client;
       const known = SUPPORTED_CLIENTS.find(c => c.id === saved);
       clientSelect.value = known ? saved : CUSTOM_CLIENT_ID;
       customInput?.classList.toggle('hidden', Boolean(known));
-      //Vide quand un client connu est selectionne : sinon un Peer ID d'un
+      //Vide quand un client connu est selectionne : sinon un code d'un
       //preset precedent resterait en reserve derriere le menu.
       if (customInput) customInput.value = known ? '' : saved;
     }
@@ -432,7 +432,7 @@ export class NewSessionForm {
       return;
     }
 
-    // Meme resolution que pour un preset : « custom » vaut le Peer ID saisi.
+    // Meme resolution que pour un preset : « custom » vaut le code saisi.
     const clientValue = this.resolveSelectedClient();
     if (!clientValue) return;
 

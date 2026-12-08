@@ -1,6 +1,6 @@
 # Ratio Spoof Manager v2
 
-![Version](https://img.shields.io/badge/version-2.0.12-blue)
+![Version](https://img.shields.io/badge/version-2.0.13-blue)
 ![Tauri](https://img.shields.io/badge/Tauri-2.x-24c8db)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -56,7 +56,7 @@ The portable package gets the same prompt: accepting launches the NSIS installer
 1. Launch the app.
 2. Drag & drop a `.torrent` file (or browse to pick one).
 3. Set the download (e.g. `100%`), the upload (e.g. `50%`), the DL/UL speeds (a number, then `kbps` or `mbps`) and the port.
-4. Pick the client — qBittorrent 4.0.3 or 4.3.3 — or a custom Peer ID.
+4. Pick the client — qBittorrent 4.0.3, 4.3.3 or 5.3.1 — or a custom client code.
 5. Click **Start session** — the session appears with its live logs and chart.
 
 A complete illustrated guide ships as [GUIDE.html](GUIDE.html) (open it in any browser).

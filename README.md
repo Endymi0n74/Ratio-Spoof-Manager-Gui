@@ -1,6 +1,6 @@
 # Ratio Spoof Manager v2
 
-![Version](https://img.shields.io/badge/version-2.0.12-blue)
+![Version](https://img.shields.io/badge/version-2.0.13-blue)
 ![Tauri](https://img.shields.io/badge/Tauri-2.x-24c8db)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -56,7 +56,7 @@ En paquet portable, la même annonce apparaît : accepter lance l'installateur N
 1. Lancez l'application.
 2. Glissez-déposez un fichier `.torrent` (ou parcourez pour en choisir un).
 3. Réglez le téléchargement (ex. `100%`), l'upload (ex. `50%`), les vitesses DL/UL (un nombre, puis `kbps` ou `mbps`) et le port.
-4. Choisissez le client — qBittorrent 4.0.3 ou 4.3.3 — ou un Peer ID personnalisé.
+4. Choisissez le client — qBittorrent 4.0.3, 4.3.3 ou 5.3.1 — ou un code client personnalisé.
 5. Cliquez **Lancer la session** — la session apparaît avec ses logs et son graphique en direct.
 
 Un guide illustré complet est fourni dans [GUIDE.html](GUIDE.html) (ouvre-le dans n'importe quel navigateur).

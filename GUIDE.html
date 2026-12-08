@@ -189,7 +189,7 @@
     <div class="nav-logo">RSM</div>
     <div class="nav-app">Ratio Spoof Manager</div>
   </div>
-  <span class="nav-version">v2.0.12</span>
+  <span class="nav-version">v2.0.13</span>
   <ul>
     <li><a href="#demarrage">Démarrage</a></li>
     <li><a href="#formulaire">Le formulaire</a></li>
@@ -285,7 +285,7 @@
     <div class="field-desc">Entier de <code>1</code> à <code>65535</code>. Doit être cohérent avec le port réellement utilisé par votre client réel si vousSeedez pour de vrai.</div>
 
     <div class="field-name">Client</div>
-    <div class="field-desc">Le Peer ID annoncé au tracker. <code>qBittorrent 4.0.3</code>, <code>qBittorrent 4.3.3</code>, ou <em>ID personnalisé</em> pour saisir une valeur libre (ex. <code>QB4650</code>).</div>
+    <div class="field-desc">Le profil émulé : celui qui fixe le Peer ID et l'en-tête <code>User-Agent</code> annoncés au tracker. <code>qBittorrent 4.0.3</code>, <code>qBittorrent 4.3.3</code>, <code>qBittorrent 5.3.1</code>, ou <em>ID personnalisé</em> pour saisir à la main le code d'un profil que le moteur embarque (ex. <code>qbit-4.3.3</code>). Ce n'est pas un Peer ID — celui-ci est généré par le profil — et un identifiant comme <code>QB4650</code> n'est pas un code valide : le moteur sort au démarrage.</div>
 
     <div class="field-name">Moteur</div>
     <div class="field-desc"><em>Intégré</em> utilise le sidecar livré avec l'application. <em>Personnalisé</em> ouvre un sélecteur de fichier — utile pour tester un moteur compilé localement.</div>
@@ -308,7 +308,7 @@
   <h3>Vos propres presets</h3>
   <p>Le bouton <strong>+ Sauvegarder preset</strong>, sous la barre de presets, enregistre la configuration affichée. Donnez-lui un nom : il apparaît à côté des quatre autres et se sélectionne d'un clic.</p>
   <p>La gestion se fait dans <em>Paramètres → Presets personnalisés</em>, où la croix à droite d'un nom le supprime. Ces presets sont stockés par l'application et survivent aux redémarrages.</p>
-  <p>Les quatre presets fournis ne touchent pas au client : ils ne changent que volumes, vitesses et port, et le client sélectionné reste en place. Un preset que <em>vous</em> enregistrez retient en revanche le client, y compris un Peer ID saisi à la main ; si ce Peer ID est vide, l'enregistrement est refusé avant même de demander le nom.</p>
+  <p>Les quatre presets fournis ne touchent pas au client : ils ne changent que volumes, vitesses et port, et le client sélectionné reste en place. Un preset que <em>vous</em> enregistrez retient en revanche le client, y compris un code client saisi à la main ; si ce code est vide, l'enregistrement est refusé avant même de demander le nom.</p>
   <div class="note">
     <div class="note-title">Un preset ne mémorise pas le torrent</div>
     <p>Il ne retient que les paramètres (volumes, vitesses, port, client). Il faut déposer le fichier <code>.torrent</code> à chaque fois.</p>
@@ -369,7 +369,7 @@
     <thead><tr><th>Réglage</th><th>Effet</th></tr></thead>
     <tbody>
       <tr><td><strong>Thème</strong></td><td>Bascule sombre / clair. Conservé d'un lancement à l'autre.</td></tr>
-      <tr><td><strong>Client par défaut</strong></td><td>Peer ID pré-sélectionné à l'ouverture du formulaire.</td></tr>
+      <tr><td><strong>Client par défaut</strong></td><td>Profil d'émulation pré-sélectionné à l'ouverture du formulaire.</td></tr>
       <tr><td><strong>Port par défaut</strong></td><td>Port pré-rempli dans le formulaire.</td></tr>
       <tr><td><strong>Polling (sec)</strong></td><td>Fréquence de rafraîchissement des statistiques. 1 à 5 s : au-delà, l'affichage tarde à réagir.</td></tr>
       <tr><td><strong>Alerte ratio cible</strong></td><td>Une notification est envoyée une seule fois par session dès que le ratio atteint ce seuil (2.0 par défaut).</td></tr>
@@ -448,7 +448,7 @@
 </section>
 
 <footer>
-  Ratio Spoof Manager v2.0.12 — application Tauri 2 pour le moteur
+  Ratio Spoof Manager v2.0.13 — application Tauri 2 pour le moteur
   <a href="https://github.com/Endymi0n74/ratio-spoof" target="_blank" rel="noopener">ratio-spoof</a>.
   Licence MIT.
 </footer>

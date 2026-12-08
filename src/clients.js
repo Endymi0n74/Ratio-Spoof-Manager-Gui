@@ -15,13 +15,17 @@
 // `src/clients.test.js` compare ce module à la sortie `-h` du binaire installé
 // et échoue au moindre écart.
 
-/** Entrée du menu qui ouvre la saisie libre d'un Peer ID (formulaire seul). */
+/**
+ * Entrée du menu qui ouvre la saisie libre d'un code client (formulaire seul) :
+ * la valeur tapée est résolue comme ci-dessus, jamais un Peer ID.
+ */
 export const CUSTOM_CLIENT_ID = 'custom';
 
 /** Clients proposés, dans l'ordre d'affichage des menus. */
 export const SUPPORTED_CLIENTS = Object.freeze([
   { id: 'qbit-4.0.3', name: 'qBittorrent 4.0.3' },
   { id: 'qbit-4.3.3', name: 'qBittorrent 4.3.3' },
+  { id: 'qbit-5.3.1', name: 'qBittorrent 5.3.1' },
 ]);
 
 /** Client par défaut : le premier de la liste, qui est aussi le défaut moteur. */
