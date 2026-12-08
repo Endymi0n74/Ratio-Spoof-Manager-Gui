@@ -2,6 +2,7 @@ mod commands;
 mod ipc_guard;
 mod session;
 mod settings;
+mod stats;
 mod process;
 // Tests de contrat du manifeste `latest.json` de l'auto-updater.
 #[cfg(test)]
