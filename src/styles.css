@@ -191,7 +191,6 @@ html, body {
 
 .stat-delta {
   flex: 0 0 auto;
-  max-width: 100%;
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;

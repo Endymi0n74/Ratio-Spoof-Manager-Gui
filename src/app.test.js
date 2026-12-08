@@ -266,22 +266,33 @@ describe("barre de statistiques : vitesse UL agregee", () => {
     expect(speedUnit()).toBe("KB/s");
   });
 
-  it("ignore la vitesse d'une session arretee ou restauree", () => {
+  it("ne compte que les sessions en cours", () => {
     // Une session restauree au demarrage garde sa derniere vitesse connue :
     // l'additionner affichait une vitesse alors que rien ne tourne.
-    const stopped = { ...session("a", 800), status: "stopped" };
-    statsFor(stopped);
+    statsFor(
+      session("a", 600),
+      { ...session("b", 900), status: "paused" },
+      { ...session("c", 800), status: "stopped" },
+    );
+    expect(speedValue()).toBe("600");
+    expect(speedUnit()).toBe("KB/s");
 
+    // Plus aucune session en cours : plus de vitesse, plus de pastille.
+    statsFor({ ...session("a", 800), status: "stopped" });
     expect(speedValue()).toBe("—");
     expect(speedUnit()).toBeUndefined();
     expect(delta().textContent).toBe("");
   });
 
-  it("ne compte que les sessions en cours dans la somme", () => {
-    statsFor(session("a", 600), { ...session("b", 900), status: "paused" });
+  it("le graphe global suit la meme regle que la carte", () => {
+    // Les deux lisent la meme somme : le graphe ne doit pas tracer une vitesse
+    // que la carte a cessee d'afficher.
+    const app = statsFor(session("a", 600), { ...session("b", 900), status: "stopped" });
+    const push = vi.fn();
+    app.globalChart = { push };
+    app.updateGlobalChart();
 
-    expect(speedValue()).toBe("600");
-    expect(speedUnit()).toBe("KB/s");
+    expect(push).toHaveBeenCalledWith(600);
   });
 
   it("reste vide sur la premiere mesure", () => {
