@@ -1,3 +1,5 @@
+import { escapeHtml } from './escape.js';
+
 export class LogPanel {
   constructor(container, options) {
     this.container = container;
@@ -123,7 +125,7 @@ export class LogPanel {
       <div class="log-entry">
         <span class="log-timestamp">${time}</span>
         <span class="log-level ${lvl}">${lvl}</span>
-        <span class="log-message">${this.escapeHtml(log.message)}</span>
+        <span class="log-message">${escapeHtml(log.message)}</span>
       </div>
     `;
   }
@@ -144,9 +146,4 @@ export class LogPanel {
     }
   }
 
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
 }
