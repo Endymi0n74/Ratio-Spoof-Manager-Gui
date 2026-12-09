@@ -1,5 +1,6 @@
 mod commands;
 mod ipc_guard;
+mod notify;
 mod session;
 mod settings;
 mod stats;
@@ -38,7 +39,7 @@ pub fn run() {
             commands::save_settings,
             commands::get_build_info,
             commands::get_presets,
-            commands::show_toast,
+            notify::show_toast,
             commands::minimize_window,
             commands::quit_app,
         ]))
