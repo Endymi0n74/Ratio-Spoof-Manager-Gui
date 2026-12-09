@@ -30,6 +30,12 @@ tauri-plugin-updater = "2.13.2"
 tauri-plugin-process = "2.4.0"
 tauri-plugin-notification = "2.8.1"
 
+# Toast Windows construit par l'application : le plugin passe par
+# `notify-rust`, qui ecrit toujours un sous-titre (vide chez nous) et laisse
+# une ligne blanche dans la banniere.
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8.1"
+
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]

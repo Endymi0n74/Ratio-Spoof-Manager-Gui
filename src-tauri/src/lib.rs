@@ -38,6 +38,7 @@ pub fn run() {
             commands::save_settings,
             commands::get_build_info,
             commands::get_presets,
+            commands::show_toast,
             commands::minimize_window,
             commands::quit_app,
         ]))

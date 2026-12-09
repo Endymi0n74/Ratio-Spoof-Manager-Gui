@@ -45,10 +45,11 @@ async function ensureNotificationPermission() {
 export async function notify(title, body) {
   if (!(await ensureNotificationPermission())) return;
   try {
-    // Commande du plugin appelee directement : son `sendNotification` ne
-    // renvoie pas de promesse, donc un refus (capacite, systeme) y restait
-    // invisible. Une alerte refusee ne doit jamais casser l'action declenchee.
-    await invoke('plugin:notification|notify', { options: { title, body } });
+    // Commande de l'application : le toast Windows est construit avec le
+    // titre et le message seulement. Le plugin ajoutait un sous-titre vide,
+    // qui faisait une ligne blanche entre les deux dans la banniere.
+    // Une alerte refusee ne doit jamais casser l'action declenchee.
+    await invoke('show_toast', { title, body });
   } catch (e) {
     console.error('Notification impossible :', e);
   }

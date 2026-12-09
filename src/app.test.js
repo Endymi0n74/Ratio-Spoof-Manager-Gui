@@ -292,10 +292,11 @@ describe("notifications natives", () => {
     vi.clearAllMocks();
   });
 
-  it("envoie le toast via la commande du plugin quand la permission est accordee", async () => {
+  it("envoie le toast via la commande de l'application quand la permission est accordee", async () => {
     await notify("RSM", "Ratio cible atteint");
-    expect(invoke).toHaveBeenCalledWith("plugin:notification|notify", {
-      options: { title: "RSM", body: "Ratio cible atteint" },
+    expect(invoke).toHaveBeenCalledWith("show_toast", {
+      title: "RSM",
+      body: "Ratio cible atteint",
     });
   });
 
@@ -304,7 +305,7 @@ describe("notifications natives", () => {
     requestPermission.mockResolvedValueOnce("denied");
     await notify("RSM", "Ratio cible atteint");
     expect(requestPermission).toHaveBeenCalled();
-    expect(invoke).not.toHaveBeenCalledWith("plugin:notification|notify", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("show_toast", expect.anything());
   });
 
   it("journalise un echec d'envoi sans lever", async () => {
