@@ -31,12 +31,12 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      # Le numéro de version est recopié dans neuf fichiers (onze mentions) : une
+      # Le numéro de version est recopié dans dix fichiers (douze mentions) : une
       # dérive doit se voir sur le push, pas seulement au moment de taguer la
       # release (release.yml rejoue la vérification contre le tag avant de
       # builder). Le script n'utilise que les builtins Node : `npm ci` n'est pas
       # nécessaire à ce stade.
-      - name: Version cohérente (neuf emplacements)
+      - name: Version cohérente (dix emplacements)
         run: npm run version:check
 
       - uses: dtolnay/rust-toolchain@stable

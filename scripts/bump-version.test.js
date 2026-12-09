@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 // scripts/bump-version.mjs : écriture et vérification du numéro de version aux
-// neuf emplacements suivis.
+// dix emplacements suivis.
 //
 // Ce qui est verrouillé ici, et pourquoi :
 //   1. `--check` compte **toutes** les occurrences : un badge README ou un
@@ -36,6 +36,7 @@ const FIXTURES = {
   "README.md": `![Version](https://img.shields.io/badge/version-1.0.0-blue)\n`,
   "README.en.md": `![Version](https://img.shields.io/badge/version-1.0.0-blue)\n`,
   "GUIDE.html": `<span class="nav-version">v1.0.0</span>\n<p>Ratio Spoof Manager v1.0.0 — fixture</p>\n`,
+  "memory.md": `# Memoire\n\n- **Version :** 1.0.0 (\`package.json\`)\n`,
 };
 
 let workdir;
@@ -68,11 +69,11 @@ afterEach(() => {
 });
 
 describe("bump-version.mjs", () => {
-  it("vérifie les onze mentions des neuf fichiers", () => {
+  it("vérifie les douze mentions des dix fichiers", () => {
     prepare();
     const result = run(["--check"]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("9 fichiers, 11 mentions");
+    expect(result.stdout).toContain("10 fichiers, 12 mentions");
   });
 
   it("écrit partout sans toucher aux versions des dépendances", () => {
@@ -114,6 +115,13 @@ describe("bump-version.mjs", () => {
     const toml = read("src-tauri/Cargo.toml");
     expect(toml).toContain('[dependencies.fake]\nversion = "9.9.9"');
     expect(toml).toContain('[package]\nname = "ratio-spoof-manager"\nversion = "1.0.1"');
+  });
+
+  it("échoue quand memory.md annonce une version périmée", () => {
+    prepare({ "memory.md": `# Memoire\n\n- **Version :** 0.9.9 (\`package.json\`)\n` });
+    const result = run(["--check"]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("memory.md : 0.9.9 (attendu 1.0.0)");
   });
 
   it("refuse un tag différent de la version déclarée", () => {

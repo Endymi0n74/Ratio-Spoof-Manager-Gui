@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Écrit ou vérifie le numéro de version aux neuf fichiers qui le portent.
+ * Écrit ou vérifie le numéro de version aux dix fichiers qui le portent.
  *
- * Le numéro est recopié dans neuf fichiers (onze mentions) : `npm version`
+ * Le numéro est recopié dans dix fichiers (douze mentions) : `npm version`
  * n'en met à jour que deux, et une dérive entre eux a déjà failli passer
  * inaperçue. Ce script est la seule source d'écriture : chaque mention est
  * localisée par un motif ancré, le nombre d'occurrences est vérifié
@@ -19,7 +19,7 @@
  * Emplacements : package.json, package-lock.json (racine + paquet « »),
  * src-tauri/tauri.conf.json, src-tauri/Cargo.toml (bloc [package]),
  * src-tauri/Cargo.lock (bloc du crate), src/app.js, README.md, README.en.md,
- * GUIDE.html (bandeau + pied).
+ * GUIDE.html (bandeau + pied), memory.md (ligne « Version » en tête).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -81,17 +81,24 @@ const LOCATIONS = [
       { re: /Ratio Spoof Manager v(\d+\.\d+\.\d+)/g, count: 1 },
     ],
   },
+  {
+    file: "memory.md",
+    // Le tableau de bord du projet annonce la version en tête : la laisser
+    // périmée reviendrait à documenter une release qui n'existe plus.
+    // Ancrée en début de ligne pour ne pas confondre avec les historiques.
+    patterns: [{ re: /^- \*\*Version :\*\* (\d+\.\d+\.\d+)/gm, count: 1 }],
+  },
 ];
 
 const HELP = `Usage : node scripts/bump-version.mjs [options]
 
-Écrit ou vérifie le numéro de version aux neuf fichiers qui le portent
-(onze mentions) : package.json, package-lock.json, src-tauri/tauri.conf.json,
+Écrit ou vérifie le numéro de version aux dix fichiers qui le portent
+(douze mentions) : package.json, package-lock.json, src-tauri/tauri.conf.json,
 src-tauri/Cargo.toml, src-tauri/Cargo.lock, src/app.js, README.md,
-README.en.md, GUIDE.html.
+README.en.md, GUIDE.html, memory.md.
 
 Options :
-  --check            Vérifie que les onze mentions valent la même version
+  --check            Vérifie que les douze mentions valent la même version
                      (référence : package.json) — mode par défaut
   --tag=<tag>        Vérifie en plus que le tag (v2.0.13 ou 2.0.13) correspond
   --set <version>    Écrit la version partout (X.Y.Z, avec ou sans « v »)
