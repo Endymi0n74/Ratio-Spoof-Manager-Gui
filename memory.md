@@ -289,3 +289,8 @@ Détail Windows : `GenerateConsoleCtrlEvent` **renvoie succès même quand rien 
 
 - **Deplacement :** `show_toast` et la regle d'AUMID `toast_app_id` quittent `commands.rs` pour `src-tauri/src/notify.rs`, avec leur test ; `lib.rs` declare `mod notify;` et enregistre `notify::show_toast`. Aucun changement de comportement.
 - **Verifications :** `cargo clippy --all-targets -- -D warnings` propre, `cargo test --lib` 40/40, `npm test` 45/45 ; commit `94ec55f`, CI run `48285388833` vert.
+
+## Controle de version dans `memory.md` (09/12/2026)
+
+- **Garde :** la ligne `- **Version :**` de `memory.md` entre dans les emplacements suivis par `scripts/bump-version.mjs` (dix fichiers, douze mentions) : `version:check` echoue si elle annonce une version perimee, `version:set` la reecrit. Test « echoue quand memory.md annonce une version perimee » ajoute ; les commentaires de `ci.yml`, `release.yml` et le tableau ci-dessus passent a dix emplacements / douze mentions.
+- **Verifications :** ligne passee a 2.0.14 -> `memory.md : 2.0.14 (attendu 2.0.15)`, code retour 1, puis restauree ; `version:check` -> 10 fichiers, 12 mentions, tout concorde ; `version:set -- 2.0.15` idempotent ; `npm test` 46/46. Commit `8f44973`, CI run `48288146448` vert.
