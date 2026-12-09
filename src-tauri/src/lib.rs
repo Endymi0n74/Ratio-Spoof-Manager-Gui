@@ -15,8 +15,9 @@ use settings::AppSettings;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        // Notifications natives : WebView2 refuse l'API du navigateur, le
-        // plugin installe son `window.Notification` et route vers Windows.
+        // Notifications natives : le plugin installe `window.Notification`
+        // (permission WebView2) et sert les systemes non Windows ; le toast
+        // Windows lui-meme est construit par `notify::show_toast`.
         .plugin(tauri_plugin_notification::init())
         // Auto-mise à jour : téléchargement/signature des artefacts (updater)
         // + redémarrage après installation (process::relaunch).
