@@ -12,7 +12,7 @@ Le moteur Go n'est **pas** embarqué : il est téléchargé au build depuis la r
 
 ## Fonctionnalités
 
-- **Multi-sessions** : supervisez plusieurs torrents simultanément, chacun avec son graphique de vitesse
+- **Multi-sessions** : supervisez plusieurs torrents simultanément, chacun avec ses statistiques en direct
 - **Presets** : Seed, Leech, Balanced, Ratio Boost — et enregistrement de vos propres presets
 - **Validation temps réel** : chaque champ est vérifié au fil de la saisie (pourcentages, vitesses `kbps`/`mbps`, port)
 - **Drag & Drop** : glissez-déposez vos fichiers `.torrent` dans le formulaire
@@ -57,7 +57,7 @@ En paquet portable, la même annonce apparaît : accepter lance l'installateur N
 2. Glissez-déposez un fichier `.torrent` (ou parcourez pour en choisir un).
 3. Réglez le téléchargement (ex. `100%`), l'upload (ex. `50%`), les vitesses DL/UL (un nombre, puis `kbps` ou `mbps`) et le port.
 4. Choisissez le client — qBittorrent 4.0.3, 4.3.3 ou 5.3.1 — ou un code client personnalisé.
-5. Cliquez **Lancer la session** — la session apparaît avec ses logs et son graphique en direct.
+5. Cliquez **Lancer la session** — la session apparaît avec ses logs et ses statistiques en direct.
 
 Un guide illustré complet est fourni dans [GUIDE.html](GUIDE.html) (ouvre-le dans n'importe quel navigateur).
 

@@ -13,10 +13,7 @@ use settings::AppSettings;
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_notification::init())
         // Auto-mise à jour : téléchargement/signature des artefacts (updater)
         // + redémarrage après installation (process::relaunch).
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -34,14 +31,10 @@ pub fn run() {
             commands::resume_session,
             commands::get_sessions,
             commands::get_sessions_since,
-            commands::get_session_logs,
             commands::get_settings,
             commands::save_settings,
             commands::get_build_info,
-            commands::pick_torrent,
-            commands::pick_executable,
             commands::get_presets,
-            commands::validate_field,
             commands::minimize_window,
             commands::quit_app,
         ]))
@@ -53,6 +46,8 @@ pub fn run() {
                     w.open_devtools();
                 }
             }
+            #[cfg(not(debug_assertions))]
+            let _ = app;
             Ok(())
         })
         .on_window_event(|window, event| {

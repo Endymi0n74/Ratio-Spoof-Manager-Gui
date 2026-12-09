@@ -498,13 +498,6 @@ impl SessionManager {
             })
             .collect()
     }
-
-    pub fn get_session_logs(&self, id: &str, limit: usize) -> Option<Vec<LogEntry>> {
-        self.sessions.get(id).map(|s| {
-            let start = s.logs.len().saturating_sub(limit);
-            s.logs[start..].to_vec()
-        })
-    }
 }
 
 /// Porte au journal de la session toute perte de la garantie « aucun moteur ne

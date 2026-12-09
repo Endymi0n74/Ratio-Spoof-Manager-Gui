@@ -12,7 +12,7 @@ The Go engine is **not** embedded: it is downloaded at build time from the relea
 
 ## Features
 
-- **Multi-sessions**: supervise several torrents at once, each with its own speed chart
+- **Multi-sessions**: supervise several torrents at once, each with live stats
 - **Presets**: Seed pur, Leech, Balanced, Ratio boost — plus your own saved presets
 - **Real-time validation**: every field is checked as you type (percentages, `kbps`/`mbps` speeds, port)
 - **Drag & Drop**: drop your `.torrent` files into the form
@@ -57,7 +57,7 @@ The portable package gets the same prompt: accepting launches the NSIS installer
 2. Drag & drop a `.torrent` file (or browse to pick one).
 3. Set the download (e.g. `100%`), the upload (e.g. `50%`), the DL/UL speeds (a number, then `kbps` or `mbps`) and the port.
 4. Pick the client — qBittorrent 4.0.3, 4.3.3 or 5.3.1 — or a custom client code.
-5. Click **Start session** — the session appears with its live logs and chart.
+5. Click **Start session** — the session appears with its live logs and stats.
 
 A complete illustrated guide ships as [GUIDE.html](GUIDE.html) (open it in any browser).
 

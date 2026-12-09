@@ -4,13 +4,7 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "shell:allow-open",
     "dialog:allow-open",
-    "fs:allow-read-file",
-    "fs:allow-write-file",
-    "fs:allow-read-dir",
-    "fs:allow-remove",
-    "notification:default",
     "updater:default",
     "process:allow-restart"
   ]

@@ -17,10 +17,6 @@ pub struct AppSettings {
     pub default_ul_speed: String,
     pub default_port: u16,
     pub default_client: String,
-    pub custom_engine_path: Option<String>,
-    pub use_embedded_engine: bool,
-    pub notifications_enabled: bool,
-    pub minimize_to_tray: bool,
     /// Fréquence d'interrogation du backend (secondes) ; 0 = valeur par défaut
     /// côté interface (2 s).
     pub polling_interval_sec: u16,
@@ -51,11 +47,6 @@ impl AppSettings {
         }
         if !["dark", "light", ""].contains(&self.theme.as_str()) {
             return Err("thème invalide".to_string());
-        }
-        if let Some(p) = &self.custom_engine_path {
-            if p.len() > 1024 || p.contains('\0') {
-                return Err("chemin moteur invalide".to_string());
-            }
         }
         for (name, v) in [
             ("default_downloaded", &self.default_downloaded),
@@ -124,13 +115,19 @@ mod tests {
     /// appliques (non persistes) ») sans jamais rien écrire sur disque.
     #[test]
     fn partial_settings_json_from_the_frontend_deserializes() {
+        // Un fichier écrit par une version antérieure peut contenir des champs
+        // retirés : ils doivent être ignorés, pas rejetés.
         let json = r#"{
             "default_port": 8999,
             "default_client": "qbit-4.0.3",
             "polling_interval_sec": 2,
             "ratio_target": 2.5,
             "auto_restart": false,
-            "theme": "dark"
+            "theme": "dark",
+            "custom_engine_path": "C:/old/ratio-spoof.exe",
+            "use_embedded_engine": true,
+            "notifications_enabled": true,
+            "minimize_to_tray": true
         }"#;
 
         let settings: AppSettings =
@@ -145,7 +142,6 @@ mod tests {
         // Champs non pilotés par l'interface : valeur par défaut, jamais une
         // erreur de désérialisation.
         assert_eq!(settings.default_dl_speed, "");
-        assert!(settings.custom_engine_path.is_none());
     }
 
     /// Un fichier vide ou corrompu retombe sur les réglages par défaut : le

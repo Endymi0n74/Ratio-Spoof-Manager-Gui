@@ -1,10 +1,9 @@
 use tauri::Manager;
-use crate::session::{SessionConfig, SessionManager, LogEntry, SessionView};
+use crate::session::{SessionConfig, SessionManager, SessionView};
 use crate::settings::AppSettings;
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 use tauri::State;
-use tauri_plugin_dialog::DialogExt;
 
 static RE_AMOUNT: OnceLock<regex::Regex> = OnceLock::new();
 static RE_SPEED: OnceLock<regex::Regex> = OnceLock::new();
@@ -130,12 +129,6 @@ pub struct LaunchRequest {
     pub engine_path: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct ValidationResult {
-    pub valid: bool,
-    pub message: Option<String>,
-}
-
 #[tauri::command]
 pub async fn launch_session(
     req: LaunchRequest,
@@ -241,19 +234,6 @@ pub async fn get_sessions_since(
 }
 
 #[tauri::command]
-pub async fn get_session_logs(
-    id: String,
-    limit: Option<usize>,
-    manager: State<'_, SessionManager>,
-) -> Result<ApiResponse<Vec<LogEntry>>, String> {
-    let limit = limit.unwrap_or(100).min(1000);
-    match manager.get_session_logs(&id, limit) {
-        Some(logs) => Ok(ApiResponse::ok(logs)),
-        None => Ok(ApiResponse::err("Session not found".to_string())),
-    }
-}
-
-#[tauri::command]
 pub async fn get_settings(
     settings: State<'_, Mutex<AppSettings>>,
 ) -> Result<ApiResponse<AppSettings>, String> {
@@ -281,30 +261,6 @@ pub async fn save_settings(
         Ok(_) => Ok(ApiResponse::ok(())),
         Err(e) => Ok(ApiResponse::err(e.to_string())),
     }
-}
-
-#[tauri::command]
-pub async fn pick_torrent(
-    app: tauri::AppHandle,
-) -> Result<ApiResponse<Option<String>>, String> {
-    let handle = app.dialog().file().add_filter("Torrent", &["torrent"]);
-    let path = tauri::async_runtime::spawn_blocking(move || {
-        handle.blocking_pick_file()
-    }).await.map_err(|e| e.to_string())?;
-
-    Ok(ApiResponse::ok(path.map(|p| p.to_string())))
-}
-
-#[tauri::command]
-pub async fn pick_executable(
-    app: tauri::AppHandle,
-) -> Result<ApiResponse<Option<String>>, String> {
-    let handle = app.dialog().file();
-    let path = tauri::async_runtime::spawn_blocking(move || {
-        handle.blocking_pick_file()
-    }).await.map_err(|e| e.to_string())?;
-
-    Ok(ApiResponse::ok(path.map(|p| p.to_string())))
 }
 
 #[derive(Debug, Serialize)]
@@ -377,55 +333,6 @@ pub async fn get_presets() -> Result<ApiResponse<Vec<Preset>>, String> {
         },
     ];
     Ok(ApiResponse::ok(presets))
-}
-
-#[tauri::command]
-pub async fn validate_field(
-    value: String,
-    #[allow(non_snake_case)] field_type: String,
-) -> Result<ApiResponse<ValidationResult>, String> {
-    if value.len() > 64 {
-        return Ok(ApiResponse::ok(ValidationResult {
-            valid: false,
-            message: Some("Valeur trop longue".to_string()),
-        }));
-    }
-    let normalized = value.to_lowercase().replace(',', ".").replace(" ", "");
-
-    let result = match field_type.as_str() {
-        "amount" => {
-            if re_amount().is_match(&normalized) {
-                ValidationResult { valid: true, message: None }
-            } else {
-                ValidationResult { valid: false, message: Some("Invalid format. Use %, b, kb, mb, gb or tb".to_string()) }
-            }
-        }
-        "speed" => {
-            if re_speed().is_match(&normalized) {
-                ValidationResult { valid: true, message: None }
-            } else {
-                ValidationResult { valid: false, message: Some("Invalid format. Use kbps or mbps".to_string()) }
-            }
-        }
-        "port" => {
-            if normalized.len() <= 5 && normalized.chars().all(|c| c.is_ascii_digit()) {
-                if let Ok(port) = normalized.parse::<u16>() {
-                    if port > 0 {
-                        ValidationResult { valid: true, message: None }
-                    } else {
-                        ValidationResult { valid: false, message: Some("Port must be > 0".to_string()) }
-                    }
-                } else {
-                    ValidationResult { valid: false, message: Some("Invalid port".to_string()) }
-                }
-            } else {
-                ValidationResult { valid: false, message: Some("Invalid port".to_string()) }
-            }
-        }
-        _ => ValidationResult { valid: false, message: Some("Unknown field type".to_string()) },
-    };
-
-    Ok(ApiResponse::ok(result))
 }
 
 #[tauri::command]
@@ -535,39 +442,5 @@ mod tests {
         let mut bad_torrent = valid_launch();
         bad_torrent.torrent_path = r"C:\definitely\not\here\nope.torrent".to_string();
         assert!(validate_launch(&bad_torrent).is_err(), "torrent inexistant refusé");
-    }
-
-    /// `validate_field` est fail-closed : un type inconnu ne passe plus.
-    #[test]
-    fn validate_field_rejects_unknown_types_and_long_inputs() {
-        let long = "9".repeat(65);
-        let r = futures_executorless_validate(&long, "port");
-        assert!(!r.valid, "entrée > 64 refusée");
-    }
-
-    fn futures_executorless_validate(value: &str, field_type: &str) -> ValidationResult {
-        // `validate_field` est async (commande Tauri) : on rejoue sa logique
-        // de garde sans runtime, pour verrouiller le contrat.
-        if value.len() > 64 {
-            return ValidationResult { valid: false, message: Some("Valeur trop longue".to_string()) };
-        }
-        let normalized = value.to_lowercase().replace(',', ".").replace(" ", "");
-        match field_type {
-            "amount" => ValidationResult {
-                valid: re_amount().is_match(&normalized),
-                message: None,
-            },
-            "speed" => ValidationResult {
-                valid: re_speed().is_match(&normalized),
-                message: None,
-            },
-            "port" => ValidationResult {
-                valid: normalized.len() <= 5
-                    && normalized.chars().all(|c| c.is_ascii_digit())
-                    && normalized.parse::<u16>().map(|p| p > 0).unwrap_or(false),
-                message: None,
-            },
-            _ => ValidationResult { valid: false, message: Some("Unknown field type".to_string()) },
-        }
     }
 }
