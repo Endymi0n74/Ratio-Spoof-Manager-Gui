@@ -41,6 +41,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn(async () => {}) }));
+vi.mock("@tauri-apps/plugin-notification", () => ({
+  isPermissionGranted: vi.fn(async () => true),
+  requestPermission: vi.fn(async () => "granted"),
+  sendNotification: vi.fn(),
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 
 const { App } = await import("./app.js");
@@ -195,7 +200,7 @@ describe("repli d'un client par défaut hérité d'un client retiré", () => {
 
     const saves = invoke.mock.calls.filter(([cmd]) => cmd === "save_settings");
     expect(saves).toHaveLength(1);
-    expect(saves[0][1].settings.default_client).toBe("qbit-4.0.3");
+    expect(saves[0][1].newSettings.default_client).toBe("qbit-4.0.3");
     app.destroy();
   });
 });

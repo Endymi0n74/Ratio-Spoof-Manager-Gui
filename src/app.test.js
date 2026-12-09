@@ -84,15 +84,13 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn(async () => null),
 }));
 
-// `Notification` n'existe pas dans jsdom ; l'application l'utilise pour les
-// alertes. On le definit pour que le chemin ne leve pas.
-if (!("Notification" in window)) {
-  window.Notification = class {
-    static permission = "granted";
-    static requestPermission() { return Promise.resolve("granted"); }
-    constructor() {}
-  };
-}
+// Les alertes passent par le plugin Tauri, remplace ici comme les autres
+// modules natifs : sous jsdom il n'y a pas de bridge IPC.
+vi.mock("@tauri-apps/plugin-notification", () => ({
+  isPermissionGranted: vi.fn(async () => true),
+  requestPermission: vi.fn(async () => "granted"),
+  sendNotification: vi.fn(),
+}));
 
 // jsdom n'a pas de `matchMedia` ; l'application ne l'utilise pas, mais la
 // libelle par defaut pour tout ce qui interroge les media.
@@ -110,7 +108,9 @@ if (!window.matchMedia) {
 // `app.js` instancie `App` sur `DOMContentLoaded`. On l'importe une fois le
 // DOM pret, puis on declenche l'evenement nous-memes pour controlling
 // l'initialisation.
-import { App, compareVersions } from "./app.js";
+import { App, compareVersions, notify } from "./app.js";
+import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
+import { invoke } from "@tauri-apps/api/core";
 import { escapeHtml, escapeAttr } from "./components/escape.js";
 import { SessionCard } from "./components/SessionCard.js";
 
@@ -284,5 +284,34 @@ describe("barre de statistiques : vitesse UL agregee", () => {
     statsFor(session("a", 600), session("b", 900));
     expect(speedValue()).toBe("1.5");
     expect(speedUnit()).toBe("MB/s");
+  });
+});
+
+describe("notifications natives", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("envoie le toast via la commande du plugin quand la permission est accordee", async () => {
+    await notify("RSM", "Ratio cible atteint");
+    expect(invoke).toHaveBeenCalledWith("plugin:notification|notify", {
+      options: { title: "RSM", body: "Ratio cible atteint" },
+    });
+  });
+
+  it("n'envoie rien quand la permission est refusee", async () => {
+    isPermissionGranted.mockResolvedValueOnce(false);
+    requestPermission.mockResolvedValueOnce("denied");
+    await notify("RSM", "Ratio cible atteint");
+    expect(requestPermission).toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalledWith("plugin:notification|notify", expect.anything());
+  });
+
+  it("journalise un echec d'envoi sans lever", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    invoke.mockRejectedValueOnce(new Error("refus systeme"));
+    await expect(notify("RSM", "test")).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

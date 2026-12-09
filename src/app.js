@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
+import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
 import { NewSessionForm } from './components/NewSessionForm.js';
 import { SessionCard, formatSpeedParts } from './components/SessionCard.js';
 import { LogPanel } from './components/LogPanel.js';
@@ -28,17 +29,29 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-async function notify(title, body) {
+// Une seule source de permission : le plugin Tauri. WebView2 refuse l'API
+// `Notification` du navigateur pour tauri.localhost, donc l'alerte native ne
+// partait jamais.
+async function ensureNotificationPermission() {
   try {
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, { body });
-      return;
-    }
-    if ('Notification' in window && Notification.permission !== 'denied') {
-      const perm = await Notification.requestPermission();
-      if (perm === 'granted') new Notification(title, { body });
-    }
-  } catch (e) {}
+    if (await isPermissionGranted()) return true;
+    return (await requestPermission()) === 'granted';
+  } catch (e) {
+    console.error('Permission de notification indisponible :', e);
+    return false;
+  }
+}
+
+export async function notify(title, body) {
+  if (!(await ensureNotificationPermission())) return;
+  try {
+    // Commande du plugin appelee directement : son `sendNotification` ne
+    // renvoie pas de promesse, donc un refus (capacite, systeme) y restait
+    // invisible. Une alerte refusee ne doit jamais casser l'action declenchee.
+    await invoke('plugin:notification|notify', { options: { title, body } });
+  } catch (e) {
+    console.error('Notification impossible :', e);
+  }
 }
 
 function debounce(fn, ms) {
@@ -114,7 +127,8 @@ export class App {
     this.setupVisibilityPolling();
     this.startPolling();
     this.setupGlobalEvents();
-    this.requestNotificationPermission();
+    // Demande la permission une fois, avant la premiere alerte possible.
+    ensureNotificationPermission();
     // Identité du binaire (version + commit) : remplie dès que le backend
     // répond ; le bandeau garde sa valeur de repli en attendant.
     this.loadBuildInfo();
@@ -629,8 +643,23 @@ export class App {
       };
       this.settings = { ...this.settings, ...newSettings };
       this.restartPolling();
-      try { await invoke('save_settings', { settings: newSettings }); Toast.success('Parametres enregistres'); }
-      catch (e) { Toast.info('Parametres appliques (non persistes)'); }
+      // Tauri convertit le nom Rust `new_settings` en camelCase cote
+      // JavaScript : la cle doit etre `newSettings`, sinon l'appel est
+      // rejete (« missing required key newSettings ») et rien n'est ecrit.
+      try {
+        const res = await invoke('save_settings', { newSettings });
+        // `save_settings` renvoie `Ok(ApiResponse::err(..))` si la
+        // validation ou l'ecriture disque echoue : la promesse reussit,
+        // donc seul `success` dit si le fichier a ete ecrit.
+        if (res.success) Toast.success('Parametres enregistres');
+        else {
+          console.error('Echec de sauvegarde des parametres :', res.error);
+          Toast.error(res.error || 'Parametres non enregistres');
+        }
+      } catch (e) {
+        console.error('Echec de sauvegarde des parametres :', e);
+        Toast.info('Parametres appliques (non persistes)');
+      }
       close();
     });
   }
@@ -1020,14 +1049,6 @@ export class App {
     });
     window.addEventListener('online', () => { this._offline = false; this._offlineToastShown = false; this.refreshSessions(); });
     window.addEventListener('offline', () => { this._offline = true; Toast.warning('Hors ligne — les données affichées peuvent être périmées.'); });
-  }
-
-  async requestNotificationPermission() {
-    try {
-      if ('Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-    } catch (e) {}
   }
 
   // Identité du binaire : la version vient du crate, le commit est fige dans
