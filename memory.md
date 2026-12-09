@@ -2,7 +2,7 @@
 
 - **Chemin :** `D:\Codex\ratio-spoof-manager-tauri` — **seul périmètre de travail** (ne rien écrire ailleurs, cf. § Points ouverts)
 - **Contrainte de périmètre (08/12/2026) :** `D:\Codex\ratio-spoof-manager-tauri` est le **seul dépôt** ; la copie ouverte par Freebuff sous `C:\Users\endymion\.config\freebuff-desktop\local-projects\…` **n'en est pas un** (ni commits ni binaires de référence) ; `TMP`, `TEMP` et les caches restent dans le dépôt (`.tmp/`, `.npm-cache/`, `.appdata/`) — règle complète dans [`AGENTS.md`](AGENTS.md).
-- **Version :** 2.0.13 (`package.json`, `src-tauri/tauri.conf.json`)
+- **Version :** 2.0.14 (`package.json`, `src-tauri/tauri.conf.json`)
 - **Quoi :** GUI desktop (**Tauri 2 + Rust + HTML/CSS/JS/Vite**) pour `ratio-spoof`, le spoofeur de ratio Real-Debrid. Rewrite de l'interface Tkinter d'origine (GUI Python historique, dont le `CHANGELOG.md` est archivé dans le dépôt moteur).
 - **Doc principale :** [`README.md`](README.md)
 
@@ -269,3 +269,10 @@ Détail Windows : `GenerateConsoleCtrlEvent` **renvoie succès même quand rien 
 - **Garde-fou :** lock bumpé, liste inchangée → `npm test` **exit 1** (« Client embarqué par le sidecar mais absent du menu : qbit-5.3.1… »), constaté avant d'ajouter l'option.
 - **Artefacts locaux :** `ratio-spoof-manager.exe` 17 722 880 o, sha256 `750c9c22fdf38ef187f8f4260b5a5311239cb0c40951c0bcb4016f835a4fe2a2` ; `Ratio Spoof Manager_2.0.13_x64-setup.exe` 7 891 580 o, sha256 `2cd41139342081f4f02d990dcb26905f03274ab95c9eee6de6e8b0e39c936d37`, non signé (surcharge `createUpdaterArtifacts:false`, pas de clé locale) ; `ratio-spoof-manager-v2.0.13-windows-x64-portable.zip` 10 029 375 o, sha256 `0f2a25d3f0fea5b814e3198205b4dbe4e88bba49252b12b3825f04fd56c57c89`, `SHA256SUMS.txt` interne vérifié 3/3.
 - **État au 08/12/2026 :** commit `579346d` et tag `v2.0.13` poussés ; release publiée par le run `48091344323` (installateur NSIS signé, `.sig`, `latest.json` ; `releases/latest` = 2.0.13). L'application n'a pas été relancée.
+
+## Version 2.0.14 — parametres persistes et notifications natives (09/12/2026)
+
+- **Enregistrement des parametres :** `src/app.js` envoyait `{ settings }` alors que Tauri expose `save_settings(new_settings)` sous la cle `newSettings` : chaque clic etait rejete (« missing required key newSettings ») et rien n'etait ecrit. La reponse est aussi lue (`res.success`), car `save_settings` renvoie `Ok(ApiResponse::err(..))` quand la validation ou l'ecriture disque echoue. Verifie sur disque : port 9043 / polling 8 / ratio 4.5 ecrits, toast « Parametres enregistres » ; port 0 refuse (`port par defaut invalide (1-65535)`) sans modifier le fichier, puis fichier reel restaure a l'identique (sha256 `324636101626e75283a080e134483dc57e3234f2264cced1e42800540c2e7ebe`, mtime 01/08/2026 15:06).
+- **Notifications natives :** l'API `Notification` du navigateur est refusee par WebView2 pour `tauri.localhost`, donc aucune alerte de ratio ne partait. Plugin `tauri-plugin-notification` 2.8.1 (crate Rust et paquet npm a la meme version), `notification:default` dans les capacites, `notify()` appelle directement `plugin:notification|notify` et attend la reponse (le `sendNotification` du plugin ne renvoie pas de promesse et masquait un refus), une seule fonction `ensureNotificationPermission()`. Toast Windows reel vu (« Ratio cible atteint : verification-3.torrent »).
+- **Verifications :** `npm test` 45/45, `cargo clippy --all-targets -- -D warnings` propre, build release OK ; commit `9c966bb` pousse, CI run `48251402792` vert (clippy, tests backend et frontend, executable release, livrable).
+- **Release :** bump 2.0.14 aux neuf emplacements (`npm run version:set -- 2.0.14`), `version:check --tag v2.0.14` concordant, tag et publication en cours.
