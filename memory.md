@@ -2,7 +2,7 @@
 
 - **Chemin :** `D:\Codex\ratio-spoof-manager-tauri` — **seul périmètre de travail** (ne rien écrire ailleurs, cf. § Points ouverts)
 - **Contrainte de périmètre (08/12/2026) :** `D:\Codex\ratio-spoof-manager-tauri` est le **seul dépôt** ; la copie ouverte par Freebuff sous `C:\Users\endymion\.config\freebuff-desktop\local-projects\…` **n'en est pas un** (ni commits ni binaires de référence) ; `TMP`, `TEMP` et les caches restent dans le dépôt (`.tmp/`, `.npm-cache/`, `.appdata/`) — règle complète dans [`AGENTS.md`](AGENTS.md).
-- **Version :** 2.0.16 (`package.json`, `src-tauri/tauri.conf.json`)
+- **Version :** 2.0.17 (`package.json`, `src-tauri/tauri.conf.json`)
 - **Quoi :** GUI desktop (**Tauri 2 + Rust + HTML/CSS/JS/Vite**) pour `ratio-spoof`, le spoofeur de ratio Real-Debrid. Rewrite de l'interface Tkinter d'origine (GUI Python historique, dont le `CHANGELOG.md` est archivé dans le dépôt moteur).
 - **Doc principale :** [`README.md`](README.md)
 
@@ -301,3 +301,11 @@ Détail Windows : `GenerateConsoleCtrlEvent` **renvoie succès même quand rien 
 - **Release :** bump 2.0.16 aux dix emplacements (`npm run version:set -- 2.0.16`), `version:check` concordant, commits `d6ef8a7` et `0c9b378`, tag annote `v2.0.16` pousses ; run `48291072966` vert : installateur NSIS signe 7 530 929 o + `.sig` 436 o, portable 9 848 675 o, exe 15 693 312 o, sidecar 7 800 832 o, `latest.json` 839 o, `SHA256SUMS.txt` 610 o. CI `48291068365` vert sur le meme commit. `releases/latest/download/latest.json` renvoie 2.0.16, sa signature est identique au `.sig` publie, l'installateur repond 200. Notes de release en francais ecrites via `gh release edit`.
 - **Menage :** `.tmp/` vide de ses scripts et captures (104 Mo) ; seules les deux captures de la banniere 2.0.15 restent. `.appdata/` supprime avec `rm -rf` (il contenait `Local/Microsoft/VSApplicationInsights` : `rmdir` avait echoue). Profil de l'application nettoye : la session de verification `install-verify-1` (torrent `D:/temp/installed-2.0.14.torrent`, ratio 3.4) retiree du localStorage, liste vide confirmee apres redemarrage. Gardes car utiles ou standard : `.cache/` (272 Mo, outils Go du sidecar), `node_modules/`, `dist/`, `src-tauri/target/` (tous ignores par Git).
 - **Code mort :** `@keyframes shimmer` retiree ; l'`escapeHtml` duplique de `LogPanel.js` remplace par l'import de `src/components/escape.js` (sa copie perdait le garde `?? ''`, donc `undefined` s'affichait tel quel).
+
+## Version 2.0.17 — release finale, alignee sur le HEAD (09/12/2026)
+
+- **Pourquoi :** la 2.0.16 avait ete construite depuis `0c9b378`, avant le correctif `escapeHtml` de `LogPanel.js` (commit `f162fd5`). Le binaire publie ne contenait donc pas ce correctif alors que le depot le portait.
+- **Contenu :** identique a 2.0.16 plus l'`escapeHtml` partage de `src/components/escape.js`, utilise par `LogPanel.js`.
+- **Publication :** bump 2.0.17 aux dix emplacements (`npm run version:set -- 2.0.17`), commit « chore(release): 2.0.17 » — celui qui contient ce paragraphe — tague `v2.0.17` et pousse sur `master`. C'est ce commit, et lui seul, que le workflow de release construit.
+- **Verifie apres publication :** `version:check` annonce 2.0.17 sur 10 fichiers / 12 mentions ; `latest.json` publie en 2.0.17 avec une signature identique octet pour octet au `.sig` ; `SHA256SUMS.txt` couvre les 6 artefacts et chaque empreinte correspond au fichier telecharge ; l'exe publie rapporte `ProductVersion` 2.0.17 ; son lancement sans interface affiche `v2.0.17` et une liste de sessions vide (aucune trace de `install-verify-1`).
+- **Etat final :** tag `v2.0.17` = `origin/master` = HEAD, arbre de travail propre, `.tmp/` ne contient que les deux captures de banniere 2.0.15. Projet en pause.
